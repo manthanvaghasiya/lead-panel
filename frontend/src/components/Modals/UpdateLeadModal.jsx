@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Sparkles, ImagePlus, ChevronDown, CheckCircle2 } from 'lucide-react';
 import { updateLead, extractLeadFromText } from '../../api/apiClient';
+import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../../utils/magicFillUtils';
 
 export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -39,8 +40,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [magicText, setMagicText] = useState('');
   const [extracting, setExtracting] = useState(false);
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null);
+  const [imagePayload, setImagePayload] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
@@ -83,28 +83,35 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
     }
   }, [lead]);
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setImageFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => setImagePreview(reader.result);
-      reader.readAsDataURL(file);
+  const handleImageChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMessage('');
+    try {
+      const prepared = await prepareImageForAI(file);
+      setImagePayload(prepared);
+    } catch (err) {
+      console.error(err);
+      setErrorMessage('Could not read image file.');
     }
+    e.target.value = '';
   };
 
   useEffect(() => {
-    const handlePaste = (e) => {
+    const handlePaste = async (e) => {
       const items = e.clipboardData?.items;
       if (!items) return;
       for (let i = 0; i < items.length; i++) {
         if (items[i].type.indexOf('image') !== -1) {
           const file = items[i].getAsFile();
           if (file) {
-            setImageFile(file);
-            const reader = new FileReader();
-            reader.onloadend = () => setImagePreview(reader.result);
-            reader.readAsDataURL(file);
+            setErrorMessage('');
+            try {
+              const prepared = await prepareImageForAI(file);
+              setImagePayload(prepared);
+            } catch (err) {
+              console.error(err);
+            }
           }
           break;
         }
@@ -115,46 +122,29 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
   }, []);
 
   const handleMagicFill = async () => {
-    if (!magicText.trim() && !imageFile) return;
+    if (!magicText.trim() && !imagePayload) return;
     setExtracting(true);
     setErrorMessage('');
     try {
-      let imageBase64 = null;
-      let mimeType = null;
-      if (imageFile && imagePreview) {
-        imageBase64 = imagePreview.split(',')[1];
-        mimeType = imageFile.type;
-      }
-
-      const { data } = await extractLeadFromText(magicText, imageBase64, mimeType);
-      setFormData(prev => ({
-        ...prev,
-        name: data.name || prev.name,
-        ownerName: data.ownerName || prev.ownerName,
-        mobile: data.mobile || prev.mobile,
-        address: data.address || prev.address,
-        mapsUrl: data.mapsUrl || prev.mapsUrl,
-        website: data.website || prev.website,
-        city: data.city || prev.city,
-        businessType: data.businessType || prev.businessType,
-        type: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(data.type) ? data.type : prev.type,
-        source: ['Website', 'CRM', 'Website+CRM', 'Other'].includes(data.source) ? data.source : prev.source,
-        status: ['Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost', 'Permanently Lost'].includes(data.status) ? data.status : prev.status,
-        socials: {
-          ...prev.socials,
-          instagram: data.socials?.instagram || prev.socials?.instagram || '',
-          facebook: data.socials?.facebook || prev.socials?.facebook || '',
-          youtube: data.socials?.youtube || prev.socials?.youtube || '',
-          linkedin: data.socials?.linkedin || prev.socials?.linkedin || '',
-          rating: data.socials?.rating || prev.socials?.rating || '',
-          reviews: data.socials?.reviews || prev.socials?.reviews || ''
-        }
-      }));
+      const { data } = await extractLeadFromText(
+        magicText,
+        imagePayload?.base64 || null,
+        imagePayload?.mimeType || null
+      );
+      const { nextFormData } = mergeMagicFillLeadData(formData, data, true);
+      setFormData(nextFormData);
       setMagicText('');
-      setImageFile(null);
-      setImagePreview(null);
+      setImagePayload(null);
     } catch (err) {
       console.error(err);
+      if (magicText.trim() && !imagePayload) {
+        const fallbackData = clientHeuristicLeadExtract(magicText);
+        const { nextFormData, filledFields } = mergeMagicFillLeadData(formData, fallbackData, true);
+        if (filledFields.length > 0) {
+          setFormData(nextFormData);
+          return;
+        }
+      }
       setErrorMessage(err.response?.data?.message || 'Failed to extract data. Check AI configuration.');
     } finally {
       setExtracting(false);
@@ -221,12 +211,12 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
               </label>
             </div>
 
-            {imagePreview && (
+            {imagePayload?.preview && (
               <div className="relative inline-block mb-2">
-                <img src={imagePreview} alt="Preview" className="h-16 rounded border border-purple-200 object-cover" />
+                <img src={imagePayload.preview} alt="Preview" className="h-16 rounded border border-purple-200 object-cover" />
                 <button 
                   type="button" 
-                  onClick={() => { setImageFile(null); setImagePreview(null); }}
+                  onClick={() => setImagePayload(null)}
                   className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 shadow-md"
                 >
                   <X size={12} />
@@ -245,7 +235,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
               <button 
                 type="button" 
                 onClick={handleMagicFill}
-                disabled={extracting || (!magicText.trim() && !imageFile)}
+                disabled={extracting || (!magicText.trim() && !imagePayload)}
                 className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg px-3 py-2 text-xs font-semibold transition-colors flex items-center justify-center shrink-0 shadow-sm"
               >
                 {extracting ? 'Extracting...' : '✨ Auto-Fill'}

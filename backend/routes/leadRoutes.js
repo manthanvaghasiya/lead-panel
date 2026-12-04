@@ -559,19 +559,339 @@ router.get('/:id/ai-insight', async (req, res) => {
   }
 });
 
+const PLACEHOLDER_VALUES = new Set([
+  'n/a', 'na', 'none', 'null', 'undefined', 'unknown',
+  'not available', 'not mentioned', 'not provided', 'not found', '-', '--', 'nil'
+]);
+
+function cleanExtractedStr(val, maxLen = 300) {
+  if (val === null || val === undefined) return '';
+  if (Array.isArray(val)) {
+    val = val.map(v => cleanExtractedStr(v, maxLen)).filter(Boolean).join(', ');
+  }
+  if (typeof val !== 'string') val = String(val);
+  const trimmed = val.trim();
+  if (!trimmed || PLACEHOLDER_VALUES.has(trimmed.toLowerCase())) return '';
+  return trimmed.slice(0, maxLen);
+}
+
+function parseGeminiJsonResponse(rawText) {
+  if (!rawText || typeof rawText !== 'string') {
+    throw new Error('Empty AI response');
+  }
+  let cleaned = rawText.trim();
+  cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (_) {
+    const firstObj = cleaned.indexOf('{');
+    const lastObj = cleaned.lastIndexOf('}');
+    const firstArr = cleaned.indexOf('[');
+    const lastArr = cleaned.lastIndexOf(']');
+    if (firstObj !== -1 && lastObj > firstObj) {
+      parsed = JSON.parse(cleaned.slice(firstObj, lastObj + 1));
+    } else if (firstArr !== -1 && lastArr > firstArr) {
+      parsed = JSON.parse(cleaned.slice(firstArr, lastArr + 1));
+    } else {
+      throw new Error('Invalid JSON structure in AI response');
+    }
+  }
+
+  if (Array.isArray(parsed)) {
+    parsed = parsed.find(item => item && typeof item === 'object') || {};
+  }
+  return parsed && typeof parsed === 'object' ? parsed : {};
+}
+
+function normalizeExtractedMobile(raw) {
+  if (!raw) return '';
+  const str = Array.isArray(raw) ? raw.join(', ') : String(raw);
+  if (PLACEHOLDER_VALUES.has(str.trim().toLowerCase())) return '';
+
+  const chunks = str.split(/[,;/|\n]+/).map(s => s.trim()).filter(Boolean);
+  const cleanedNumbers = [];
+
+  for (const chunk of chunks) {
+    const digitsOnly = chunk.replace(/\D/g, '');
+    if (digitsOnly.length < 5) continue;
+    if (digitsOnly.length === 12 && digitsOnly.startsWith('91')) {
+      cleanedNumbers.push(digitsOnly.slice(2));
+    } else if (digitsOnly.length === 11 && digitsOnly.startsWith('0')) {
+      cleanedNumbers.push(digitsOnly.slice(1));
+    } else if (digitsOnly.length >= 10 && digitsOnly.length <= 15) {
+      cleanedNumbers.push(digitsOnly.length > 10 && digitsOnly.startsWith('91') ? digitsOnly.slice(-10) : digitsOnly);
+    } else {
+      const safe = chunk.replace(/[^\d+\-()\s]/g, '').trim();
+      if (safe.replace(/\D/g, '').length >= 5) cleanedNumbers.push(safe);
+    }
+  }
+
+  return Array.from(new Set(cleanedNumbers)).join(', ').slice(0, 50);
+}
+
+function isMapsUrl(url) {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('google.com/maps') ||
+    lower.includes('maps.google.') ||
+    lower.includes('maps.app.goo.gl') ||
+    lower.includes('goo.gl/maps') ||
+    lower.includes('g.page/')
+  );
+}
+
+function classifyUrlIntoLeadFields(url, target) {
+  if (!url || typeof url !== 'string') return;
+  const cleanUrl = url.trim().replace(/[),.;]+$/, '');
+  const lower = cleanUrl.toLowerCase();
+  if (!lower) return;
+
+  if (isMapsUrl(lower)) {
+    if (!target.mapsUrl) target.mapsUrl = cleanUrl.slice(0, 500);
+  } else if (lower.includes('instagram.com') || lower.includes('instagr.am')) {
+    if (!target.socials.instagram) target.socials.instagram = cleanUrl.slice(0, 300);
+  } else if (lower.includes('facebook.com') || lower.includes('fb.com') || lower.includes('fb.me')) {
+    if (!target.socials.facebook) target.socials.facebook = cleanUrl.slice(0, 300);
+  } else if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
+    if (!target.socials.youtube) target.socials.youtube = cleanUrl.slice(0, 300);
+  } else if (lower.includes('linkedin.com')) {
+    if (!target.socials.linkedin) target.socials.linkedin = cleanUrl.slice(0, 300);
+  } else if (!lower.includes('wa.me') && !lower.includes('whatsapp.com')) {
+    if (!target.website) target.website = cleanUrl.slice(0, 300);
+  }
+}
+
+function extractLeadHeuristic(text) {
+  const result = {
+    name: '',
+    ownerName: '',
+    mobile: '',
+    address: '',
+    mapsUrl: '',
+    website: '',
+    city: '',
+    businessType: '',
+    type: '',
+    source: '',
+    status: '',
+    socials: { instagram: '', facebook: '', youtube: '', linkedin: '' }
+  };
+
+  if (!text || typeof text !== 'string') return result;
+
+  // 1. Extract all URLs and classify Maps vs Social vs Website
+  const urlMatches = text.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+|(?:www\.)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}[^\s<>"]*/gi) || [];
+  for (const rawUrl of urlMatches) {
+    const normalizedUrl = rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`;
+    classifyUrlIntoLeadFields(normalizedUrl, result);
+  }
+
+  // 2. Extract phone / mobile numbers
+  const phoneMatches = text.match(/(?:(?:\+91|91|0)[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b|(?:(?:\+91|91|0)[\s-]?)?\d{3,5}[\s-]?\d{6,8}\b/g) || [];
+  if (phoneMatches.length > 0) {
+    result.mobile = normalizeExtractedMobile(phoneMatches);
+  }
+
+  // 3. Extract email
+  const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  if (emailMatch) {
+    result.socials.emails = emailMatch[0];
+  }
+
+  // 4. Labelled line extraction (e.g., "Business Name: ...", "Owner: ...", "City: ...")
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const kv = line.match(/^([A-Za-z\s/]+?)\s*[:\-]\s*(.+)$/);
+    if (!kv) continue;
+    const key = kv[1].trim().toLowerCase();
+    const val = kv[2].trim();
+    if (!val) continue;
+
+    if (/(business|company|firm|shop|clinic|studio|store)?\s*name$/.test(key) && !key.includes('owner') && !result.name) {
+      result.name = val.slice(0, 100);
+    } else if (/owner|director|founder|proprietor|contact\s*person/.test(key) && !result.ownerName) {
+      result.ownerName = val.slice(0, 100);
+    } else if (/city|location|town/.test(key) && !result.city) {
+      result.city = val.slice(0, 100);
+    } else if (/address|area|street/.test(key) && !result.address) {
+      result.address = val.slice(0, 300);
+    } else if (/category|industry|business\s*type|niche|sector/.test(key) && !result.businessType) {
+      result.businessType = val.slice(0, 100);
+    }
+  }
+
+  // 5. Infer common Indian cities if still blank
+  if (!result.city) {
+    const knownCities = ['Surat', 'Ahmedabad', 'Vadodara', 'Rajkot', 'Mumbai', 'Pune', 'Delhi', 'New Delhi', 'Bengaluru', 'Bangalore', 'Hyderabad', 'Jaipur', 'Indore', 'Chennai', 'Kolkata', 'Navsari', 'Vapi', 'Valsad', 'Bharuch', 'Ankleshwar', 'Bhavnagar', 'Jamnagar', 'Gandhinagar', 'Noida', 'Gurugram'];
+    for (const city of knownCities) {
+      if (new RegExp(`\\b${city}\\b`, 'i').test(text)) {
+        result.city = city;
+        break;
+      }
+    }
+  }
+
+  // 6. Fallback Business Name from first meaningful non-URL/non-phone line
+  if (!result.name && lines.length > 0) {
+    const candidate = lines.find(l =>
+      !l.startsWith('http') &&
+      !l.startsWith('www.') &&
+      !/^[\d+\s\-(),]+$/.test(l) &&
+      !/^\d\.\d\s*\(\d+\)/.test(l) &&
+      l.length >= 2 &&
+      l.length <= 100
+    );
+    if (candidate) {
+      result.name = candidate.replace(/\s*·.*$/, '').trim().slice(0, 100);
+    }
+  }
+
+  // 7. Hot / Warm / Cold hints
+  if (/\bhot\b|urgent|immediately|ready to start/i.test(text)) result.type = 'Hot';
+  else if (/\bwarm\b|interested|send detail/i.test(text)) result.type = 'Warm';
+
+  return result;
+}
+
+function normalizeExtractedLead(parsed = {}, fallback = {}) {
+  const socialsInput = parsed.socials;
+  const normalizedSocials = {
+    instagram: fallback.socials?.instagram || '',
+    facebook: fallback.socials?.facebook || '',
+    youtube: fallback.socials?.youtube || '',
+    linkedin: fallback.socials?.linkedin || '',
+    emails: fallback.socials?.emails || ''
+  };
+
+  const out = {
+    name: cleanExtractedStr(parsed.name, 100) || fallback.name || '',
+    ownerName: cleanExtractedStr(parsed.ownerName, 100) || fallback.ownerName || '',
+    mobile: normalizeExtractedMobile(parsed.mobile) || fallback.mobile || '',
+    address: cleanExtractedStr(parsed.address, 300) || fallback.address || '',
+    mapsUrl: cleanExtractedStr(parsed.mapsUrl, 500) || fallback.mapsUrl || '',
+    website: '',
+    city: cleanExtractedStr(parsed.city, 100) || fallback.city || '',
+    businessType: cleanExtractedStr(parsed.businessType, 100) || fallback.businessType || '',
+    type: '',
+    source: '',
+    status: '',
+    socials: normalizedSocials
+  };
+
+  if (socialsInput && typeof socialsInput === 'object' && !Array.isArray(socialsInput)) {
+    for (const [k, v] of Object.entries(socialsInput)) {
+      const lowerKey = k.toLowerCase();
+      const val = cleanExtractedStr(v, 300);
+      if (!val) continue;
+      if (lowerKey.includes('insta')) out.socials.instagram = val;
+      else if (lowerKey.includes('face') || lowerKey === 'fb') out.socials.facebook = val;
+      else if (lowerKey.includes('you') || lowerKey === 'yt') out.socials.youtube = val;
+      else if (lowerKey.includes('link')) out.socials.linkedin = val;
+      else if (lowerKey.includes('email')) out.socials.emails = val;
+    }
+  } else if (Array.isArray(socialsInput)) {
+    socialsInput.forEach(item => classifyUrlIntoLeadFields(String(item || ''), out));
+  } else if (typeof socialsInput === 'string') {
+    classifyUrlIntoLeadFields(socialsInput, out);
+  }
+
+  const rawWebsite = cleanExtractedStr(parsed.website, 300);
+  if (rawWebsite) {
+    classifyUrlIntoLeadFields(rawWebsite, out);
+  }
+  if (!out.website && fallback.website) {
+    out.website = fallback.website;
+  }
+
+  // Case-insensitive enum normalization
+  const rawType = cleanExtractedStr(parsed.type, 30).toLowerCase();
+  if (rawType.includes('hot')) out.type = 'Hot';
+  else if (rawType.includes('warm')) out.type = 'Warm';
+  else if (rawType.includes('cold')) out.type = 'Cold';
+  else if (fallback.type) out.type = fallback.type;
+
+  const rawSource = cleanExtractedStr(parsed.source, 50).toLowerCase();
+  if (rawSource.includes('website') && rawSource.includes('crm')) out.source = 'Website+CRM';
+  else if (rawSource === 'website') out.source = 'Website';
+  else if (rawSource === 'crm') out.source = 'CRM';
+  else if (rawSource === 'other') out.source = 'Other';
+
+  const validStatuses = ['New', 'Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost', 'Permanently Lost'];
+  const rawStatus = cleanExtractedStr(parsed.status, 50).toLowerCase();
+  const matchedStatus = validStatuses.find(s => s.toLowerCase() === rawStatus);
+  if (matchedStatus) out.status = matchedStatus;
+
+  return out;
+}
+
 // AI Extract routes
 router.post('/ai-extract', async (req, res) => {
-  try {
-    const { text, imageBase64, mimeType } = req.body;
-    if (!text && !imageBase64) return res.status(400).json({ message: 'Text or image input is required' });
+  const { text = '', imageBase64: rawImageBase64, mimeType: rawMimeType } = req.body || {};
+  const trimmedText = typeof text === 'string' ? text.trim() : '';
 
+  let imageBase64 = rawImageBase64;
+  let mimeType = rawMimeType;
+  if (typeof imageBase64 === 'string' && imageBase64.startsWith('data:')) {
+    const match = imageBase64.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      mimeType = mimeType || match[1];
+      imageBase64 = match[2];
+    }
+  }
+  if (imageBase64 && !mimeType) {
+    mimeType = 'image/jpeg';
+  }
+
+  if (!trimmedText && !imageBase64) {
+    return res.status(400).json({ message: 'Text or image input is required' });
+  }
+
+  const fallback = extractLeadHeuristic(trimmedText);
+
+  try {
     const result = await callGeminiWithRetry(async genAI => {
       const model = genAI.getGenerativeModel({
         model: 'gemini-2.5-flash',
         generationConfig: { responseMimeType: 'application/json' },
       });
 
-      const prompt = `Extract structured lead JSON ("name", "ownerName", "mobile", "address", "city", "businessType", "website", "type", "source", "status", "socials") from: "${text || ''}"`;
+      const prompt = `You are a CRM data extraction assistant. Extract lead information into ONE single JSON object (NOT an array).
+Read any attached image (such as a visiting/business card, Google Maps screenshot, Instagram profile, or WhatsApp contact card) AND any raw text below.
+
+Return strictly valid JSON with these keys:
+{
+  "name": "Business / Company / Brand / Shop name (max 100 chars). If only a person name exists, use it.",
+  "ownerName": "Owner, proprietor, doctor, director, or contact person name if mentioned, else empty string",
+  "mobile": "Comma-separated phone numbers. For 10-digit Indian mobile numbers strip +91 and spaces (e.g. '9876543210'). Leave empty string if none.",
+  "address": "Full street/area/shop address excluding rating/review count, else empty string",
+  "city": "Clean city name only (e.g. 'Surat', 'Ahmedabad', 'Mumbai'), else empty string",
+  "businessType": "Short business category/niche (e.g. 'Jewellers', 'Dental Clinic', 'Interior Designer'), else empty string",
+  "website": "Business website URL if any (do NOT put Google Maps, Instagram, Facebook, YouTube, or LinkedIn links here), else empty string",
+  "mapsUrl": "Google Maps URL if present (e.g. maps.app.goo.gl or google.com/maps), else empty string",
+  "type": "One of 'Hot', 'Warm', 'Cold' if clearly indicated, else empty string",
+  "source": "One of 'Website', 'CRM', 'Website+CRM', 'Other' ONLY if the user specifically mentions what service they asked for, else empty string",
+  "status": "One of 'New', 'Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted' if clearly stated, else empty string",
+  "socials": {
+    "instagram": "Instagram URL or @handle if found, else empty string",
+    "facebook": "Facebook URL if found, else empty string",
+    "youtube": "YouTube URL if found, else empty string",
+    "linkedin": "LinkedIn URL if found, else empty string",
+    "emails": "Email address if found, else empty string"
+  }
+}
+
+Rules:
+- Never output 'N/A', 'None', 'Unknown', or 'null'; always use empty string "" when missing.
+- Ensure every field value is a string (not array/number).
+
+Raw Text:
+"""
+${trimmedText.slice(0, 12000)}
+"""`;
+
       const parts = [prompt];
       if (imageBase64 && mimeType) {
         parts.push({ inlineData: { data: imageBase64, mimeType } });
@@ -580,32 +900,81 @@ router.post('/ai-extract', async (req, res) => {
     });
 
     const responseText = result.response.text().trim();
-    res.json(sanitizeOutput(JSON.parse(responseText)));
+    const parsed = parseGeminiJsonResponse(responseText);
+    const normalized = normalizeExtractedLead(parsed, fallback);
+
+    return res.json(sanitizeOutput(normalized));
   } catch (err) {
-    res.status(500).json({ message: 'AI Extraction failed.' });
+    console.error('[AI-EXTRACT] Error:', err.message);
+    // If text input was provided, return smart heuristic extraction instead of hard-failing
+    if (trimmedText && !imageBase64) {
+      return res.json(sanitizeOutput({ ...fallback, _fallback: true }));
+    }
+    const statusCode = err.status === 429 ? 429 : 500;
+    return res.status(statusCode).json({
+      message: err.message || 'AI Extraction failed. Please check Gemini API keys or image format.',
+    });
   }
 });
 
 router.post('/ai-extract-log', async (req, res) => {
-  try {
-    const { text, imageBase64, mimeType } = req.body;
-    if (!text && !imageBase64) return res.status(400).json({ message: 'Text or image input is required' });
+  const { text = '', imageBase64: rawImageBase64, mimeType: rawMimeType } = req.body || {};
+  const trimmedText = typeof text === 'string' ? text.trim() : '';
 
+  let imageBase64 = rawImageBase64;
+  let mimeType = rawMimeType;
+  if (typeof imageBase64 === 'string' && imageBase64.startsWith('data:')) {
+    const match = imageBase64.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      mimeType = mimeType || match[1];
+      imageBase64 = match[2];
+    }
+  }
+  if (imageBase64 && !mimeType) mimeType = 'image/jpeg';
+
+  if (!trimmedText && !imageBase64) {
+    return res.status(400).json({ message: 'Text or image input is required' });
+  }
+
+  try {
     const result = await callGeminiWithRetry(async genAI => {
       const model = genAI.getGenerativeModel({
         model: 'gemini-2.5-flash',
         generationConfig: { responseMimeType: 'application/json' },
       });
-      const prompt = `Extract call log JSON ("note", "typeAtTime", "statusAtTime", "nextFollowup", "outcome") from notes: "${text || ''}"`;
+      const prompt = `Extract a sales call follow-up log into ONE JSON object with keys:
+{
+  "note": "Clear concise summary of what was discussed",
+  "typeAtTime": "One of 'Hot', 'Warm', 'Cold', 'Won', 'Lost' (empty string if unclear)",
+  "statusAtTime": "One of 'Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost' (empty string if unclear)",
+  "nextFollowup": "YYYY-MM-DD date if a follow-up date is mentioned (Today is ${new Date().toISOString().split('T')[0]}), else empty string",
+  "outcome": "Short call outcome label, else empty string"
+}
+Notes:
+"""
+${trimmedText.slice(0, 8000)}
+"""`;
       const parts = [prompt];
       if (imageBase64 && mimeType) parts.push({ inlineData: { data: imageBase64, mimeType } });
       return await model.generateContent(parts);
     });
 
     const responseText = result.response.text().trim();
-    res.json(sanitizeOutput(JSON.parse(responseText)));
+    const parsed = parseGeminiJsonResponse(responseText);
+    return res.json(sanitizeOutput(parsed));
   } catch (err) {
-    res.status(500).json({ message: 'AI Call Log extraction failed.' });
+    console.error('[AI-EXTRACT-LOG] Error:', err.message);
+    if (trimmedText && !imageBase64) {
+      return res.json(sanitizeOutput({
+        note: trimmedText.slice(0, 1000),
+        typeAtTime: /\bhot\b/i.test(trimmedText) ? 'Hot' : /\bwarm\b/i.test(trimmedText) ? 'Warm' : '',
+        statusAtTime: /send detail|brochure|quotation/i.test(trimmedText) ? 'Send Detail' : /lost|not interested/i.test(trimmedText) ? 'Lost' : '',
+        nextFollowup: '',
+        outcome: '',
+        _fallback: true
+      }));
+    }
+    return res.status(err.status === 429 ? 429 : 500).json({ message: err.message || 'AI Call Log extraction failed.' });
   }
 });
 

@@ -10,12 +10,18 @@ async function getGeminiKeysWithStates() {
     await settings.save();
   }
 
-  let rawKeys = [];
+  const keySet = new Set();
   if (settings.geminiApiKeys && settings.geminiApiKeys.length > 0) {
-    rawKeys = settings.geminiApiKeys.filter(k => k && k.trim().length > 0);
-  } else if (process.env.GEMINI_API_KEY) {
-    rawKeys = process.env.GEMINI_API_KEY.split(',').map(k => k.trim()).filter(Boolean);
+    settings.geminiApiKeys.forEach(k => {
+      if (k && k.trim().length > 0) keySet.add(k.trim());
+    });
   }
+  if (process.env.GEMINI_API_KEY) {
+    process.env.GEMINI_API_KEY.split(',').forEach(k => {
+      if (k && k.trim().length > 0) keySet.add(k.trim());
+    });
+  }
+  const rawKeys = Array.from(keySet);
 
   if (rawKeys.length === 0) return { settings, validKeys: [] };
 
@@ -82,36 +88,40 @@ async function executeWithRotation(actionFn) {
   }
 
   let lastError;
-  const now = Date.now();
+  // Cap key attempts per request to avoid hitting serverless function timeouts
+  const candidates = validKeys.slice(0, 4);
 
-  for (const keyObj of validKeys) {
+  for (const keyObj of candidates) {
     const { key, state } = keyObj;
 
-    // Enforce 4.5 seconds (4500ms) minimum delay per key to respect 15 RPM
+    // Gentle pacing only if the oldest LRU key was used within the last 2 seconds
     const lastUsedTime = state.lastUsed ? state.lastUsed.getTime() : 0;
-    const timeSinceLastUse = now - lastUsedTime;
-    if (timeSinceLastUse < 4500) {
-      await delay(4500 - timeSinceLastUse);
+    const timeSinceLastUse = Date.now() - lastUsedTime;
+    if (timeSinceLastUse < 2000) {
+      await delay(2000 - timeSinceLastUse);
     }
 
     try {
       // Mark as used immediately to prevent concurrent lambdas from picking this key instantly
       await markKeyState(settings, key, { lastUsed: new Date() });
-      
+
       const genAI = new GoogleGenerativeAI(key);
       const result = await actionFn(genAI);
       return result;
     } catch (error) {
       console.warn(`Gemini API key ending in ${key.slice(-4)} failed:`, error.message);
       lastError = error;
-      
-      const errMessage = error.message.toLowerCase();
-      
-      if (errMessage.includes('api key not valid') || errMessage.includes('invalid api key')) {
+
+      const errMessage = (error.message || '').toLowerCase();
+
+      if (errMessage.includes('api key not valid') || errMessage.includes('invalid api key') || errMessage.includes('api_key_invalid')) {
         await markKeyState(settings, key, { isInvalid: true });
-      } else if (errMessage.includes('429') || errMessage.includes('quota') || errMessage.includes('exhausted')) {
+      } else if (errMessage.includes('429') || errMessage.includes('quota') || errMessage.includes('exhausted') || errMessage.includes('resource_exhausted')) {
         // Penalty for 60 seconds
         await markKeyState(settings, key, { exhaustedUntil: new Date(Date.now() + 60000) });
+      } else if (errMessage.includes('unable to process input image') || errMessage.includes('invalid argument')) {
+        // Do not retry other keys when the request payload itself is malformed
+        break;
       }
     }
   }
