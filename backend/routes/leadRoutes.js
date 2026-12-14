@@ -42,9 +42,9 @@ router.use(noSqlSanitizerMiddleware);
  */
 router.get('/export', exportLimiter, authorizeRoles('admin'), async (req, res) => {
   try {
-    const leads = await Lead.find({}).sort({ createdAt: -1 });
+    const leads = await Lead.find({}).sort({ createdAt: -1 }).lean();
 
-    const decryptedLeads = leads.map(l => l.formatForRole('admin'));
+    const decryptedLeads = leads.map(l => Lead.formatPlainForRole(l, 'admin'));
 
     // Immutable Audit Log for Data Loss Prevention (DLP)
     logAudit({
@@ -74,10 +74,11 @@ router.get('/export', exportLimiter, authorizeRoles('admin'), async (req, res) =
 router.get('/', async (req, res) => {
   try {
     const departmentFilter = getDepartmentFilter(req);
-    const leads = await Lead.find(departmentFilter).sort({ updatedAt: -1 });
+    const leads = await Lead.find(departmentFilter).sort({ updatedAt: -1 }).lean();
 
     // Format and dynamically mask PII based on requesting user's RBAC role
-    const formattedLeads = leads.map(l => l.formatForRole(req.user?.role || 'agent'));
+    const role = req.user?.role || 'agent';
+    const formattedLeads = leads.map(l => Lead.formatPlainForRole(l, role));
 
     // Non-blocking security audit log
     logAudit({
@@ -109,7 +110,7 @@ router.get('/:id', async (req, res) => {
     // Combine ID and department filter to prevent cross-tenant/cross-department IDOR (CWE-639)
     const query = { _id: req.params.id, ...departmentFilter };
 
-    const lead = await Lead.findOne(query);
+    const lead = await Lead.findOne(query).lean();
     if (!lead) {
       logAudit({
         action: 'LEAD_READ_SINGLE',
@@ -122,7 +123,7 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ message: 'Lead not found or access restricted.' });
     }
 
-    const formattedLead = lead.formatForRole(req.user?.role || 'agent');
+    const formattedLead = Lead.formatPlainForRole(lead, req.user?.role || 'agent');
 
     logAudit({
       action: 'LEAD_READ_SINGLE',
@@ -168,9 +169,9 @@ router.post('/', async (req, res) => {
       mobileClean = mobileClean.substring(1);
     }
 
-    // Check duplicates securely using the deterministic Blind Index (no plaintext leakage)
+    // Check duplicates securely using the deterministic Blind Index (fast index-only existence check)
     const mobileBlindIndex = generateBlindIndex(mobileClean);
-    const existing = await Lead.findOne({ mobileBlindIndex });
+    const existing = await Lead.exists({ mobileBlindIndex });
     if (existing) {
       return res.status(400).json({
         message: `A lead with this mobile number already exists in the system.`,
@@ -217,6 +218,10 @@ router.post('/', async (req, res) => {
  * Update a lead (General Info)
  */
 router.patch('/:id', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(404).json({ message: 'Invalid lead ID format.' });
+  }
+
   // Validate partial update payload
   const validation = leadInputSchema.partial().safeParse(req.body);
   if (!validation.success) {
@@ -227,12 +232,8 @@ router.patch('/:id', async (req, res) => {
 
   try {
     const departmentFilter = getDepartmentFilter(req);
-    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter });
-    if (!lead) {
-      return res.status(404).json({ message: 'Lead not found or unauthorized.' });
-    }
-
     const updates = validation.data;
+    const setFields = {};
 
     // If mobile number is being updated, verify uniqueness via Blind Index
     if (updates.mobile) {
@@ -242,57 +243,70 @@ router.patch('/:id', async (req, res) => {
 
       if (mobileClean) {
         const blindIndex = generateBlindIndex(mobileClean);
-        const duplicate = await Lead.findOne({ mobileBlindIndex: blindIndex, _id: { $ne: req.params.id } });
+        const duplicate = await Lead.exists({ mobileBlindIndex: blindIndex, _id: { $ne: req.params.id } });
         if (duplicate) {
           return res.status(400).json({ message: 'Another lead already exists with this mobile number.' });
         }
-        lead.mobile = mobileClean;
+        setFields.mobileBlindIndex = blindIndex;
+        setFields.mobile = encryptPII(mobileClean);
       }
     }
 
-    // Apply socials safely
-    if (updates.socials) {
-      const existingSocials = lead.socials ? (lead.socials.toObject ? lead.socials.toObject() : lead.socials) : {};
-      lead.socials = {
-        ...existingSocials,
-        ...updates.socials,
-      };
+    // Apply socials via dot-notation so partial updates never require a prior read
+    if (updates.socials && typeof updates.socials === 'object') {
+      for (const [sKey, sVal] of Object.entries(updates.socials)) {
+        if (sVal === undefined) continue;
+        if (sKey === 'emails' && typeof sVal === 'string' && sVal && !sVal.includes(':')) {
+          setFields['socials.emails'] = encryptPII(sVal);
+        } else {
+          setFields[`socials.${sKey}`] = sVal;
+        }
+      }
     }
 
     // Apply followupDate safely
     if (updates.followupDate !== undefined) {
-      lead.followupDate = updates.followupDate || null;
+      setFields.followupDate = updates.followupDate || null;
     }
 
     // Apply other safe fields
     Object.keys(updates).forEach(key => {
-      if (key !== 'mobile' && key !== '_id' && key !== 'department' && key !== 'socials' && key !== 'followupDate' && key !== 'callLogs') {
-        lead[key] = updates[key];
+      if (key !== 'mobile' && key !== '_id' && key !== 'department' && key !== 'isOldData' && key !== 'socials' && key !== 'followupDate' && key !== 'callLogs') {
+        setFields[key] = updates[key];
       }
     });
 
     // Admins can reassign departments and data era
     if (req.user.role === 'admin') {
       if (updates.department) {
-        lead.department = updates.department;
+        setFields.department = updates.department;
       }
       if (updates.isOldData !== undefined) {
-        lead.isOldData = Boolean(updates.isOldData);
+        setFields.isOldData = Boolean(updates.isOldData);
       }
     }
 
-    const updatedLead = await lead.save();
+    // Single atomic update + return updated lean doc (cuts DB round-trips from 2-3 down to 1)
+    const updatedLead = await Lead.findOneAndUpdate(
+      { _id: req.params.id, ...departmentFilter },
+      { $set: setFields },
+      { returnDocument: 'after', runValidators: true }
+    ).lean();
+
+    if (!updatedLead) {
+      return res.status(404).json({ message: 'Lead not found or unauthorized.' });
+    }
 
     logAudit({
       action: 'LEAD_UPDATE',
       req,
       user: req.user,
-      resourceId: lead._id,
+      resourceId: req.params.id,
       status: 'SUCCESS',
       details: { updatedFields: Object.keys(updates) },
     });
 
-    res.json(sanitizeOutput(updatedLead.formatForRole(req.user.role)));
+    res.json(sanitizeOutput(Lead.formatPlainForRole(updatedLead, req.user.role)));
   } catch (err) {
     console.error('[LEAD-UPDATE] Error:', err.message);
     res.status(400).json({ message: err.message });
@@ -420,6 +434,10 @@ router.post('/bulk-import', async (req, res) => {
 // =========================================================================
 
 router.post('/:id/call-logs', async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(404).json({ message: 'Invalid lead ID format.' });
+  }
+
   const validation = callLogSchema.safeParse(req.body);
   if (!validation.success) {
     return res.status(400).json({ message: 'Validation failed: ' + validation.error.errors.map(e => e.message).join(', ') });
@@ -427,43 +445,47 @@ router.post('/:id/call-logs', async (req, res) => {
 
   try {
     const departmentFilter = getDepartmentFilter(req);
-    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter });
-    if (!lead) return res.status(404).json({ message: 'Lead not found or unauthorized.' });
-
     const logEntry = {
+      _id: new mongoose.Types.ObjectId(),
       note: validation.data.note,
-      statusAtTime: validation.data.statusAtTime || lead.status,
-      typeAtTime: validation.data.typeAtTime || lead.type,
       nextFollowup: validation.data.nextFollowup || null,
       outcome: validation.data.outcome || '',
       date: new Date(),
     };
+    if (validation.data.statusAtTime) logEntry.statusAtTime = validation.data.statusAtTime;
+    if (validation.data.typeAtTime) logEntry.typeAtTime = validation.data.typeAtTime;
 
-    lead.callLogs.push(logEntry);
-
-    if (validation.data.typeAtTime) lead.type = validation.data.typeAtTime;
-    if (validation.data.statusAtTime) lead.status = validation.data.statusAtTime;
+    const setFields = {};
+    if (validation.data.typeAtTime) setFields.type = validation.data.typeAtTime;
+    if (validation.data.statusAtTime) setFields.status = validation.data.statusAtTime;
 
     if (validation.data.nextFollowup) {
-      lead.followupDate = validation.data.nextFollowup;
-      lead.lastFollowupCompletedDate = null;
+      setFields.followupDate = validation.data.nextFollowup;
+      setFields.lastFollowupCompletedDate = null;
     } else {
-      lead.followupDate = null;
-      lead.lastFollowupCompletedDate = new Date();
+      setFields.followupDate = null;
+      setFields.lastFollowupCompletedDate = new Date();
     }
 
-    const updatedLead = await lead.save();
+    // Single atomic push + update (cuts DB round-trips in half)
+    const updatedLead = await Lead.findOneAndUpdate(
+      { _id: req.params.id, ...departmentFilter },
+      { $push: { callLogs: logEntry }, $set: setFields },
+      { returnDocument: 'after', runValidators: true }
+    ).lean();
+
+    if (!updatedLead) return res.status(404).json({ message: 'Lead not found or unauthorized.' });
 
     logAudit({
       action: 'LEAD_UPDATE',
       req,
       user: req.user,
-      resourceId: lead._id,
+      resourceId: req.params.id,
       status: 'SUCCESS',
       details: { callLogAdded: true, outcome: validation.data.outcome },
     });
 
-    res.json(sanitizeOutput(updatedLead.formatForRole(req.user.role)));
+    res.json(sanitizeOutput(Lead.formatPlainForRole(updatedLead, req.user.role)));
   } catch (err) {
     console.error('[ADD-CALL-LOG] Error:', err.message);
     res.status(400).json({ message: err.message });
@@ -473,32 +495,34 @@ router.post('/:id/call-logs', async (req, res) => {
 router.put('/:id/call-logs/:logId', async (req, res) => {
   try {
     const departmentFilter = getDepartmentFilter(req);
-    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter });
-    if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
-
-    const log = lead.callLogs.id(req.params.logId);
-    if (!log) return res.status(404).json({ message: 'Call log not found.' });
-
     const { note, typeAtTime, statusAtTime, nextFollowup, outcome } = req.body;
-    if (note !== undefined) log.note = String(note).substring(0, 1000);
+    const setFields = {};
+
+    if (note !== undefined) setFields['callLogs.$.note'] = String(note).substring(0, 1000);
     if (typeAtTime !== undefined && typeAtTime) {
-      log.typeAtTime = typeAtTime;
-      lead.type = typeAtTime;
+      setFields['callLogs.$.typeAtTime'] = typeAtTime;
+      setFields.type = typeAtTime;
     }
     if (statusAtTime !== undefined && statusAtTime) {
-      log.statusAtTime = statusAtTime;
-      lead.status = statusAtTime;
+      setFields['callLogs.$.statusAtTime'] = statusAtTime;
+      setFields.status = statusAtTime;
     }
     if (nextFollowup !== undefined) {
       const parsedDate = nextFollowup ? new Date(nextFollowup) : null;
       const validDate = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : null;
-      log.nextFollowup = validDate;
-      lead.followupDate = validDate;
+      setFields['callLogs.$.nextFollowup'] = validDate;
+      setFields.followupDate = validDate;
     }
-    if (outcome !== undefined) log.outcome = String(outcome).substring(0, 200);
+    if (outcome !== undefined) setFields['callLogs.$.outcome'] = String(outcome).substring(0, 200);
 
-    const updatedLead = await lead.save();
-    res.json(sanitizeOutput(updatedLead.formatForRole(req.user.role)));
+    const updatedLead = await Lead.findOneAndUpdate(
+      { _id: req.params.id, 'callLogs._id': req.params.logId, ...departmentFilter },
+      { $set: setFields },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!updatedLead) return res.status(404).json({ message: 'Lead or call log not found or access denied.' });
+
+    res.json(sanitizeOutput(Lead.formatPlainForRole(updatedLead, req.user.role)));
   } catch (err) {
     console.error('[UPDATE-CALL-LOG] Error:', err.message);
     res.status(400).json({ message: err.message });
@@ -508,12 +532,14 @@ router.put('/:id/call-logs/:logId', async (req, res) => {
 router.delete('/:id/call-logs/:logId', async (req, res) => {
   try {
     const departmentFilter = getDepartmentFilter(req);
-    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter });
-    if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
+    const updatedLead = await Lead.findOneAndUpdate(
+      { _id: req.params.id, ...departmentFilter },
+      { $pull: { callLogs: { _id: req.params.logId } } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!updatedLead) return res.status(404).json({ message: 'Lead not found or access denied.' });
 
-    lead.callLogs.pull(req.params.logId);
-    const updatedLead = await lead.save();
-    res.json(sanitizeOutput(updatedLead.formatForRole(req.user.role)));
+    res.json(sanitizeOutput(Lead.formatPlainForRole(updatedLead, req.user.role)));
   } catch (err) {
     res.status(400).json({ message: err.message });
   }

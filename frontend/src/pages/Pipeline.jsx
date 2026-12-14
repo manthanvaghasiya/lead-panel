@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getLeads, updateLead } from '../api/apiClient';
+import { getLeads, updateLead, getCachedLeads } from '../api/apiClient';
 import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import { Search, Plus, Filter, MoreHorizontal, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, LayoutGrid, Calendar, Edit } from 'lucide-react';
@@ -9,8 +9,8 @@ import { AddCallLogModal, ViewLogsModal, getLeadId } from './LeadsList';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 
 function Pipeline() {
-  const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [leads, setLeads] = useState(() => getCachedLeads() || []);
+  const [loading, setLoading] = useState(() => !getCachedLeads());
   const [search, setSearch] = useState('');
   const [viewLogsLead, setViewLogsLead] = useState(null);
   const [logModalLead, setLogModalLead] = useState(null);

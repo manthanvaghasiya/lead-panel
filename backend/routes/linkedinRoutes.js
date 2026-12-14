@@ -226,7 +226,8 @@ router.get('/', async (req, res) => {
 
     const contacts = await LinkedInContact.find(filter)
       .populate('convertedToLeadId', 'name status mobile')
-      .sort(sortOptions);
+      .sort(sortOptions)
+      .lean();
 
     res.json(contacts);
   } catch (err) {
@@ -238,7 +239,7 @@ router.get('/', async (req, res) => {
 // 3. GET /:id - Single contact
 router.get('/:id', async (req, res) => {
   try {
-    const contact = await LinkedInContact.findById(req.params.id).populate('convertedToLeadId');
+    const contact = await LinkedInContact.findById(req.params.id).populate('convertedToLeadId').lean();
     if (!contact) return res.status(404).json({ message: 'LinkedIn contact not found' });
     res.json(contact);
   } catch (err) {
@@ -315,18 +316,20 @@ router.post('/', async (req, res) => {
 // 5. PATCH /:id - Update contact
 router.patch('/:id', async (req, res) => {
   try {
-    const contact = await LinkedInContact.findById(req.params.id);
-    if (!contact) return res.status(404).json({ message: 'LinkedIn contact not found' });
-
-    const updates = req.body;
+    const updates = { ...req.body };
+    delete updates._id;
     if (updates.skills && typeof updates.skills === 'string') {
       updates.skills = updates.skills.split(',').map(s => s.trim()).filter(Boolean);
     }
     if (updates.meetingDate) updates.meetingDate = new Date(updates.meetingDate);
     if (updates.followupDate) updates.followupDate = new Date(updates.followupDate);
 
-    Object.assign(contact, updates);
-    const updated = await contact.save();
+    const updated = await LinkedInContact.findByIdAndUpdate(
+      req.params.id,
+      { $set: updates },
+      { returnDocument: 'after', runValidators: true }
+    ).lean();
+    if (!updated) return res.status(404).json({ message: 'LinkedIn contact not found' });
     res.json(updated);
   } catch (err) {
     console.error('Update LinkedIn contact error:', err);

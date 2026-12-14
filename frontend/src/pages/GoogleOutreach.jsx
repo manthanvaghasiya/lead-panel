@@ -4,7 +4,7 @@ import {
   Star, MapPin, Sparkles, Send, RefreshCw, Filter, CheckCircle2 
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
-import { getLeads } from '../api/apiClient';
+import { getLeads, getCachedLeads } from '../api/apiClient';
 
 const OUTREACH_TEMPLATES = [
   {
@@ -98,9 +98,17 @@ const OUTREACH_TEMPLATES = [
 ];
 
 export default function GoogleOutreach() {
-  const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [selectedLead, setSelectedLead] = useState(null);
+  const initialCached = (() => {
+    const all = getCachedLeads() || [];
+    return all.filter(l =>
+      l.department === 'google' ||
+      (l.source && l.source.toLowerCase().includes('google')) ||
+      (l.mapsUrl && l.mapsUrl.length > 5)
+    );
+  })();
+  const [leads, setLeads] = useState(initialCached);
+  const [loading, setLoading] = useState(() => !getCachedLeads());
+  const [selectedLead, setSelectedLead] = useState(initialCached[0] || null);
   const [selectedTemplateId, setSelectedTemplateId] = useState(OUTREACH_TEMPLATES[0].id);
   const [copiedPitch, setCopiedPitch] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
@@ -111,7 +119,7 @@ export default function GoogleOutreach() {
   }, []);
 
   const fetchLeads = async () => {
-    setLoading(true);
+    if (leads.length === 0) setLoading(true);
     try {
       const res = await getLeads();
       const all = res.data?.leads || res.data || [];

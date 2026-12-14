@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
-import { getLeads, deleteLead } from '../api/apiClient';
+import { getLeads, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
@@ -10,8 +10,8 @@ import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 import { ViewLogsModal, AddCallLogModal, getLeadId } from './LeadsList';
 
 function FollowUps() {
-  const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [leads, setLeads] = useState(() => getCachedLeads() || []);
+  const [loading, setLoading] = useState(() => !getCachedLeads());
   const [viewLogsLead, setViewLogsLead] = useState(null);
   const [logModalLead, setLogModalLead] = useState(null);
   const [editModalLead, setEditModalLead] = useState(null);

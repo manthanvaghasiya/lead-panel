@@ -1,20 +1,33 @@
 import React, { createContext, useState, useEffect } from 'react';
-import apiClient from '../api/apiClient';
+import apiClient, { clearApiCaches } from '../api/apiClient';
 
 export const AuthContext = createContext();
 
+function readCachedUser() {
+  try {
+    const raw = localStorage.getItem('user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('token') || null);
-  const [loading, setLoading] = useState(true);
+  const initialToken = localStorage.getItem('token') || null;
+  const initialCachedUser = initialToken ? readCachedUser() : null;
+
+  const [user, setUser] = useState(initialCachedUser);
+  const [token, setToken] = useState(initialToken);
+  // Render immediately if cached user & token exist instead of blocking on /auth/me waterfall
+  const [loading, setLoading] = useState(Boolean(initialToken && !initialCachedUser));
 
   useEffect(() => {
-    // If token exists, fetch user profile to verify
     const verifyUser = async () => {
       if (token) {
         try {
           const res = await apiClient.get('/auth/me');
           setUser(res.data.user);
+          localStorage.setItem('user', JSON.stringify(res.data.user));
         } catch (error) {
           console.error("Token verification failed:", error);
           logout();
@@ -27,20 +40,24 @@ export const AuthProvider = ({ children }) => {
   }, [token]);
 
   const login = async (email, password) => {
+    clearApiCaches();
     const res = await apiClient.post('/auth/login', { email, password });
     if (res.data.success) {
       setToken(res.data.token);
       setUser(res.data.user);
       localStorage.setItem('token', res.data.token);
+      localStorage.setItem('user', JSON.stringify(res.data.user));
       return res.data.user;
     }
     return null;
   };
 
   const logout = () => {
+    clearApiCaches();
     setUser(null);
     setToken(null);
     localStorage.removeItem('token');
+    localStorage.removeItem('user');
   };
 
   return (

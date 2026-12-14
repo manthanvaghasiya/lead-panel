@@ -7,13 +7,23 @@ import { FaWhatsapp } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import Papa from 'papaparse';
 import { AuthContext } from '../context/AuthContext';
-import { getLeads, updateLead, deleteLead } from '../api/apiClient';
+import { getLeads, updateLead, deleteLead, getCachedLeads } from '../api/apiClient';
+
+const filterGoogleOnly = (all) =>
+  (Array.isArray(all) ? all : []).filter(l =>
+    l.department === 'google' ||
+    (l.source && l.source.toLowerCase().includes('google')) ||
+    (l.mapsUrl && l.mapsUrl.length > 5)
+  );
 
 export default function GoogleLeads() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
-  const [leads, setLeads] = useState([]);
-  const [loadingLeads, setLoadingLeads] = useState(false);
+  const [leads, setLeads] = useState(() => {
+    const cached = getCachedLeads();
+    return cached ? filterGoogleOnly(cached) : [];
+  });
+  const [loadingLeads, setLoadingLeads] = useState(() => !getCachedLeads());
   const [leadSearch, setLeadSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -26,16 +36,11 @@ export default function GoogleLeads() {
   }, []);
 
   const fetchGoogleLeads = async () => {
-    setLoadingLeads(true);
+    if (leads.length === 0) setLoadingLeads(true);
     try {
       const res = await getLeads();
       const all = res.data?.leads || res.data || [];
-      const gLeads = all.filter(l => 
-        l.department === 'google' || 
-        (l.source && l.source.toLowerCase().includes('google')) ||
-        (l.mapsUrl && l.mapsUrl.length > 5)
-      );
-      setLeads(gLeads);
+      setLeads(filterGoogleOnly(all));
     } catch (err) {
       console.error('Failed to load Google leads:', err);
     } finally {
@@ -59,20 +64,23 @@ export default function GoogleLeads() {
   }, [leads]);
 
   const handleTransferDepartment = async (leadId, targetDept) => {
+    const previousLeads = leads;
+    setLeads(prev => prev.map(l => l._id === leadId ? { ...l, department: targetDept } : l));
     try {
       await updateLead(leadId, { department: targetDept });
-      setLeads(prev => prev.map(l => l._id === leadId ? { ...l, department: targetDept } : l));
-      alert(`Lead successfully routed to ${targetDept.toUpperCase()} Department pipeline!`);
     } catch (err) {
+      setLeads(previousLeads);
       alert('Error transferring lead: ' + err.message);
     }
   };
 
   const handleUpdateStatus = async (leadId, newStatus) => {
+    const previousLeads = leads;
+    setLeads(prev => prev.map(l => l._id === leadId ? { ...l, status: newStatus } : l));
     try {
       await updateLead(leadId, { status: newStatus });
-      setLeads(prev => prev.map(l => l._id === leadId ? { ...l, status: newStatus } : l));
     } catch (err) {
+      setLeads(previousLeads);
       alert('Failed to update status: ' + err.message);
     }
   };

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin } from 'react-icons/fa';
-import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead } from '../api/apiClient';
+import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
@@ -11,8 +11,12 @@ import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 function LeadDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [lead, setLead] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cachedMatch = (() => {
+    const list = getCachedLeads();
+    return Array.isArray(list) ? list.find(l => l._id === id) || null : null;
+  })();
+  const [lead, setLead] = useState(cachedMatch);
+  const [loading, setLoading] = useState(!cachedMatch);
   const [error, setError] = useState(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -116,10 +120,12 @@ function LeadDetail() {
   };
 
   useEffect(() => {
-    fetchLead();
+    fetchLead(Boolean(cachedMatch));
 
+    let lastFetchAt = Date.now();
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchAt > 30000) {
+        lastFetchAt = Date.now();
         fetchLead(true);
       }
     };

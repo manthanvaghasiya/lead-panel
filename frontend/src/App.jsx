@@ -1,21 +1,7 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { LayoutDashboard, List, Calendar, FileDown, PieChart, LogOut, Settings as SettingsIcon, Images, LayoutGrid, Zap, Building2, MessageSquare, Upload, Sliders } from 'lucide-react';
 import { FaLinkedin, FaGoogle } from 'react-icons/fa';
-import LeadsList from './pages/LeadsList';
-import Pipeline from './pages/Pipeline';
-import LeadDetail from './pages/LeadDetail';
-import Dashboard from './pages/Dashboard';
-import FollowUps from './pages/FollowUps';
-import Analytics from './pages/Analytics';
-import ImportExport from './pages/ImportExport';
-import Settings from './pages/Settings';
-import LinkedIn from './pages/LinkedIn';
-import GoogleLeads from './pages/GoogleLeads';
-import GoogleFinder from './pages/GoogleFinder';
-import GoogleOutreach from './pages/GoogleOutreach';
-import GoogleImport from './pages/GoogleImport';
-import GoogleStudio from './pages/GoogleStudio';
 import UpdatePrompt from './components/PWA/UpdatePrompt';
 import InstallButton from './components/PWA/InstallButton';
 import OfflineBadge from './components/PWA/OfflineBadge';
@@ -23,6 +9,28 @@ import { AuthProvider, AuthContext } from './context/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
 import Login from './pages/Login';
 import ErrorBoundary from './components/ErrorBoundary';
+
+// Route-level code splitting so heavy pages (Recharts, PDF, XLSX) load only when needed
+const LeadsList = lazy(() => import('./pages/LeadsList'));
+const Pipeline = lazy(() => import('./pages/Pipeline'));
+const LeadDetail = lazy(() => import('./pages/LeadDetail'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const FollowUps = lazy(() => import('./pages/FollowUps'));
+const Analytics = lazy(() => import('./pages/Analytics'));
+const ImportExport = lazy(() => import('./pages/ImportExport'));
+const Settings = lazy(() => import('./pages/Settings'));
+const LinkedIn = lazy(() => import('./pages/LinkedIn'));
+const GoogleLeads = lazy(() => import('./pages/GoogleLeads'));
+const GoogleFinder = lazy(() => import('./pages/GoogleFinder'));
+const GoogleOutreach = lazy(() => import('./pages/GoogleOutreach'));
+const GoogleImport = lazy(() => import('./pages/GoogleImport'));
+const GoogleStudio = lazy(() => import('./pages/GoogleStudio'));
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center min-h-[50vh]">
+    <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 
 function Layout({ children }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -240,7 +248,9 @@ function Layout({ children }) {
 
           <main id="main-scroll-container" className="flex-1 overflow-y-auto p-4 md:p-8">
             <ErrorBoundary>
-              {children}
+              <Suspense fallback={<PageLoader />}>
+                {children}
+              </Suspense>
             </ErrorBoundary>
           </main>
         </div>

@@ -1,7 +1,7 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { getLeads, createLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead } from '../api/apiClient';
+import { getLeads, createLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
@@ -34,8 +34,9 @@ const extractCity = (address) => {
 
 function LeadsList() {
   const { user } = useContext(AuthContext);
-  const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [leads, setLeads] = useState(() => getCachedLeads() || []);
+  const [loading, setLoading] = useState(() => !getCachedLeads());
+  const [visibleCount, setVisibleCount] = useState(50);
   const [search, setSearch] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [viewLogsLead, setViewLogsLead] = useState(null);
@@ -107,67 +108,74 @@ function LeadsList() {
 
   const safeLeads = Array.isArray(leads) ? leads : [];
 
-  // Extract unique values dynamically for filters
-  const uniqueStatuses = [...new Set(safeLeads.map(lead => lead.status).filter(Boolean))].sort();
+  // Extract unique values dynamically for filters (memoized for snappy keystrokes)
+  const uniqueStatuses = useMemo(() => [...new Set(safeLeads.map(lead => lead.status).filter(Boolean))].sort(), [safeLeads]);
   const uniqueTypes = ['Hot', 'Warm', 'Cold'];
-  const uniqueBusinessTypes = [...new Set(safeLeads.map(lead => lead.businessType).filter(Boolean))].sort();
-  const uniqueCities = [...new Set(safeLeads.map(lead => lead.city).filter(Boolean))].sort();
-  const uniqueSources = [...new Set(safeLeads.map(lead => lead.source).filter(Boolean))].sort();
+  const uniqueBusinessTypes = useMemo(() => [...new Set(safeLeads.map(lead => lead.businessType).filter(Boolean))].sort(), [safeLeads]);
+  const uniqueCities = useMemo(() => [...new Set(safeLeads.map(lead => lead.city).filter(Boolean))].sort(), [safeLeads]);
+  const uniqueSources = useMemo(() => [...new Set(safeLeads.map(lead => lead.source).filter(Boolean))].sort(), [safeLeads]);
 
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
 
-  const filteredLeads = safeLeads.filter(lead => {
-    // 1. Search Query
+  const filteredLeads = useMemo(() => {
     const searchLower = search.toLowerCase();
-    const matchesSearch = 
-      lead.name.toLowerCase().includes(searchLower) || 
-      (lead.mobile || '').includes(search) ||
-      (lead.city || '').toLowerCase().includes(searchLower) ||
-      (lead.businessType || '').toLowerCase().includes(searchLower);
-
-    if (!matchesSearch) return false;
-
-    // 2. Status Filter
     const isOldDataAccount = user?.role === 'oldata' || (user?.role === 'admin' && filters.era === 'old');
-    if (!filters.status) {
-      // In Old Data account (oldata@webiox.tech) or Admin viewing Old Data: show ALL leads including Lost and Won.
-      // In other accounts (tech, marketing, etc.): default Status: All shows active leads (hides Lost and Won).
-      if (!isOldDataAccount) {
-        if (lead.status === 'Lost' || lead.status === 'Permanently Lost' || lead.status === 'Won') return false;
+
+    return safeLeads.filter(lead => {
+      // 1. Search Query
+      const matchesSearch = !search ||
+        lead.name.toLowerCase().includes(searchLower) ||
+        (lead.mobile || '').includes(search) ||
+        (lead.city || '').toLowerCase().includes(searchLower) ||
+        (lead.businessType || '').toLowerCase().includes(searchLower);
+
+      if (!matchesSearch) return false;
+
+      // 2. Status Filter
+      if (!filters.status) {
+        if (!isOldDataAccount) {
+          if (lead.status === 'Lost' || lead.status === 'Permanently Lost' || lead.status === 'Won') return false;
+        }
+      } else if (lead.status !== filters.status) {
+        return false;
       }
-    } else {
-      if (lead.status !== filters.status) return false;
-    }
 
-    // 3. Lead Type Filter
-    if (filters.type && lead.type !== filters.type) return false;
+      // 3. Lead Type Filter
+      if (filters.type && lead.type !== filters.type) return false;
 
-    // 4. Business Type Filter
-    if (filters.businessType && lead.businessType !== filters.businessType) return false;
+      // 4. Business Type Filter
+      if (filters.businessType && lead.businessType !== filters.businessType) return false;
 
-    // 5. City Filter
-    if (filters.city && lead.city !== filters.city) return false;
+      // 5. City Filter
+      if (filters.city && lead.city !== filters.city) return false;
 
-    // 6. Source Filter
-    if (filters.source && lead.source !== filters.source) return false;
+      // 6. Source Filter
+      if (filters.source && lead.source !== filters.source) return false;
 
-    // 7. Has Logs Filter
-    if (filters.hasLogs === 'yes' && (!lead.callLogs || lead.callLogs.length === 0)) return false;
-    if (filters.hasLogs === 'no' && lead.callLogs && lead.callLogs.length > 0) return false;
+      // 7. Has Logs Filter
+      if (filters.hasLogs === 'yes' && (!lead.callLogs || lead.callLogs.length === 0)) return false;
+      if (filters.hasLogs === 'no' && lead.callLogs && lead.callLogs.length > 0) return false;
 
-    // 8. Has Follow-up Filter
-    if (filters.hasFollowup === 'yes' && !lead.followupDate) return false;
-    if (filters.hasFollowup === 'no' && lead.followupDate) return false;
+      // 8. Has Follow-up Filter
+      if (filters.hasFollowup === 'yes' && !lead.followupDate) return false;
+      if (filters.hasFollowup === 'no' && lead.followupDate) return false;
 
-    // 9. Department Filter
-    if (filters.department && lead.department !== filters.department) return false;
+      // 9. Department Filter
+      if (filters.department && lead.department !== filters.department) return false;
 
-    // 10. Data Era Filter (New vs Old)
-    if (filters.era === 'new' && (lead.isOldData || lead.status?.trim().toLowerCase() !== 'new')) return false;
-    if (filters.era === 'old' && !lead.isOldData) return false;
+      // 10. Data Era Filter (New vs Old)
+      if (filters.era === 'new' && (lead.isOldData || lead.status?.trim().toLowerCase() !== 'new')) return false;
+      if (filters.era === 'old' && !lead.isOldData) return false;
 
-    return true;
-  });
+      return true;
+    });
+  }, [safeLeads, search, filters, user?.role]);
+
+  useEffect(() => {
+    setVisibleCount(50);
+  }, [search, filters]);
+
+  const visibleLeads = useMemo(() => filteredLeads.slice(0, visibleCount), [filteredLeads, visibleCount]);
 
   return (
     <div className="flex flex-col h-full">
@@ -346,7 +354,7 @@ function LeadsList() {
                   <td colSpan="6" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
                 </tr>
               ) : (
-                filteredLeads.map((lead) => {
+                visibleLeads.map((lead) => {
                   const leadId = getLeadId(lead);
                   return (
                     <tr key={leadId || lead._id} className="hover:bg-slate-50/80 transition-all duration-200 group">
@@ -508,6 +516,25 @@ function LeadsList() {
             )}
             </tbody>
           </table>
+          {filteredLeads.length > visibleCount && (
+            <div className="p-3 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between text-xs text-slate-600">
+              <span>Showing <strong>{visibleLeads.length}</strong> of <strong>{filteredLeads.length}</strong> leads</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setVisibleCount(c => c + 50)}
+                  className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 font-semibold rounded-lg transition-colors"
+                >
+                  Load 50 More
+                </button>
+                <button
+                  onClick={() => setVisibleCount(filteredLeads.length)}
+                  className="px-3 py-1.5 bg-slate-900 text-white hover:bg-slate-800 font-semibold rounded-lg transition-colors"
+                >
+                  Show All ({filteredLeads.length})
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -518,7 +545,7 @@ function LeadsList() {
         ) : filteredLeads.length === 0 ? (
           <div className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</div>
         ) : (
-          filteredLeads.map((lead) => {
+          visibleLeads.map((lead) => {
             const leadId = getLeadId(lead);
             return (
               <div key={leadId || lead._id} className="bg-white p-4 border border-slate-100 rounded-xl shadow-sm flex flex-col gap-3">
@@ -601,6 +628,16 @@ function LeadsList() {
             </div>
           );
         })
+      )}
+      {filteredLeads.length > visibleCount && (
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <button
+            onClick={() => setVisibleCount(c => c + 50)}
+            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg shadow-sm"
+          >
+            Load 50 More ({filteredLeads.length - visibleCount} left)
+          </button>
+        </div>
       )}
       </div>
 

@@ -15,6 +15,85 @@ const apiClient = axios.create({
   }
 });
 
+// =========================================================================
+// Client-Side Stale-While-Revalidate Cache (Scoped to active auth token)
+// =========================================================================
+const LEADS_CACHE_KEY_PREFIX = 'webiox_leads_cache_v1_';
+let memoryLeadsCache = { scope: null, data: null, updatedAt: 0 };
+let inFlightLeadsReq = null;
+
+function getTokenScope() {
+  const token = localStorage.getItem('token') || 'cookie';
+  return token.slice(-16);
+}
+
+export function clearApiCaches() {
+  memoryLeadsCache = { scope: null, data: null, updatedAt: 0 };
+  inFlightLeadsReq = null;
+  try {
+    Object.keys(sessionStorage).forEach(k => {
+      if (k.startsWith(LEADS_CACHE_KEY_PREFIX)) sessionStorage.removeItem(k);
+    });
+  } catch { /* ignore storage restrictions */ }
+}
+
+export function getCachedLeads() {
+  const scope = getTokenScope();
+  if (memoryLeadsCache.scope === scope && Array.isArray(memoryLeadsCache.data)) {
+    return memoryLeadsCache.data;
+  }
+  try {
+    const raw = sessionStorage.getItem(LEADS_CACHE_KEY_PREFIX + scope);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.data)) {
+        memoryLeadsCache = { scope, data: parsed.data, updatedAt: parsed.updatedAt || Date.now() };
+        return parsed.data;
+      }
+    }
+  } catch { /* ignore parse errors */ }
+  return null;
+}
+
+export function setCachedLeads(leadsArray) {
+  if (!Array.isArray(leadsArray)) return;
+  const scope = getTokenScope();
+  const now = Date.now();
+  memoryLeadsCache = { scope, data: leadsArray, updatedAt: now };
+  try {
+    // Keep sessionStorage snapshot bounded so large multi-thousand datasets never exceed quota
+    if (leadsArray.length <= 1500) {
+      sessionStorage.setItem(LEADS_CACHE_KEY_PREFIX + scope, JSON.stringify({ updatedAt: now, data: leadsArray }));
+    }
+  } catch { /* ignore quota errors */ }
+}
+
+function patchLeadInCache(updatedLead) {
+  if (!updatedLead || !updatedLead._id) return;
+  const current = getCachedLeads();
+  if (!current) return;
+  const idx = current.findIndex(l => l._id === updatedLead._id);
+  if (idx !== -1) {
+    const next = [...current];
+    next[idx] = updatedLead;
+    setCachedLeads(next);
+  }
+}
+
+function prependLeadInCache(newLead) {
+  if (!newLead || !newLead._id) return;
+  const current = getCachedLeads();
+  if (!current) return;
+  setCachedLeads([newLead, ...current.filter(l => l._id !== newLead._id)]);
+}
+
+function removeLeadFromCache(leadId) {
+  if (!leadId) return;
+  const current = getCachedLeads();
+  if (!current) return;
+  setCachedLeads(current.filter(l => l._id !== leadId));
+}
+
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {
@@ -39,6 +118,7 @@ apiClient.interceptors.response.use(
   },
   (error) => {
     if (error.response?.status === 401) {
+      clearApiCaches();
       if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
@@ -51,20 +131,84 @@ apiClient.interceptors.response.use(
 );
 
 
-export const getLeads = () => apiClient.get('/leads');
+export const getLeads = () => {
+  const scope = getTokenScope();
+  if (inFlightLeadsReq && inFlightLeadsReq.scope === scope) {
+    return inFlightLeadsReq.promise;
+  }
+  const promise = apiClient.get('/leads').then((res) => {
+    const list = Array.isArray(res.data) ? res.data : (res.data?.leads || []);
+    setCachedLeads(list);
+    return res;
+  }).finally(() => {
+    if (inFlightLeadsReq?.scope === scope) {
+      inFlightLeadsReq = null;
+    }
+  });
+  inFlightLeadsReq = { scope, promise };
+  return promise;
+};
+
 export const getLead = (id) => apiClient.get(`/leads/${id}`);
-export const createLead = (data) => apiClient.post('/leads', data);
-export const bulkImportLeads = (data) => apiClient.post('/leads/bulk-import', data);
-export const updateLead = (id, data) => apiClient.patch(`/leads/${id}`, data);
-export const addCallLog = (id, data) => apiClient.post(`/leads/${id}/call-logs`, data);
-export const updateCallLog = (id, logId, data) => apiClient.put(`/leads/${id}/call-logs/${logId}`, data);
-export const deleteCallLog = (id, logId) => apiClient.delete(`/leads/${id}/call-logs/${logId}`);
+
+export const createLead = async (data) => {
+  const res = await apiClient.post('/leads', data);
+  prependLeadInCache(res.data);
+  return res;
+};
+
+export const bulkImportLeads = async (data) => {
+  const res = await apiClient.post('/leads/bulk-import', data);
+  clearApiCaches();
+  return res;
+};
+
+export const updateLead = async (id, data) => {
+  const res = await apiClient.patch(`/leads/${id}`, data);
+  patchLeadInCache(res.data);
+  return res;
+};
+
+export const addCallLog = async (id, data) => {
+  const res = await apiClient.post(`/leads/${id}/call-logs`, data);
+  patchLeadInCache(res.data);
+  return res;
+};
+
+export const updateCallLog = async (id, logId, data) => {
+  const res = await apiClient.put(`/leads/${id}/call-logs/${logId}`, data);
+  patchLeadInCache(res.data);
+  return res;
+};
+
+export const deleteCallLog = async (id, logId) => {
+  const res = await apiClient.delete(`/leads/${id}/call-logs/${logId}`);
+  patchLeadInCache(res.data);
+  return res;
+};
+
 export const getLeadAiInsight = (id) => apiClient.get(`/leads/${id}/ai-insight`);
-export const autoCleanLead = (id) => apiClient.post(`/leads/${id}/auto-clean`);
-export const extractSocialProfiles = (id) => apiClient.post(`/leads/${id}/ai-social-extract`);
+
+export const autoCleanLead = async (id) => {
+  const res = await apiClient.post(`/leads/${id}/auto-clean`);
+  patchLeadInCache(res.data);
+  return res;
+};
+
+export const extractSocialProfiles = async (id) => {
+  const res = await apiClient.post(`/leads/${id}/ai-social-extract`);
+  patchLeadInCache(res.data);
+  return res;
+};
+
 export const extractLeadFromText = (text, imageBase64, mimeType) => apiClient.post('/leads/ai-extract', { text, imageBase64, mimeType });
 export const extractLogFromText = (text, imageBase64, mimeType) => apiClient.post('/leads/ai-extract-log', { text, imageBase64, mimeType });
-export const deleteLead = (id) => apiClient.delete(`/leads/${id}`);
+
+export const deleteLead = async (id) => {
+  const res = await apiClient.delete(`/leads/${id}`);
+  removeLeadFromCache(id);
+  return res;
+};
 
 export const getSettings = () => apiClient.get('/settings');
 export const updateSettings = (data) => apiClient.put('/settings', data);
@@ -77,13 +221,21 @@ export const createLinkedInContact = (data) => apiClient.post('/linkedin', data)
 export const updateLinkedInContact = (id, data) => apiClient.patch(`/linkedin/${id}`, data);
 export const deleteLinkedInContact = (id) => apiClient.delete(`/linkedin/${id}`);
 export const extractLinkedInData = (text) => apiClient.post('/linkedin/extract', { text });
-export const convertLinkedInToLead = (id) => apiClient.post(`/linkedin/${id}/convert-to-lead`);
+export const convertLinkedInToLead = async (id) => {
+  const res = await apiClient.post(`/linkedin/${id}/convert-to-lead`);
+  clearApiCaches();
+  return res;
+};
 export const smartUpdateLinkedInContact = (id, prompt) => apiClient.post(`/linkedin/${id}/smart-update`, { prompt });
 export const getLinkedInBackup = () => apiClient.get('/linkedin/backup');
 export const restoreLinkedInBackup = (data) => apiClient.post('/linkedin/restore', data);
 
 // Google Leads Direct Search Endpoints
 export const liveSearchGoogleLeads = (data) => apiClient.post('/google-leads/live-search', data);
-export const saveDirectGoogleLeads = (leads) => apiClient.post('/google-leads/save-direct', { leads });
+export const saveDirectGoogleLeads = async (leads) => {
+  const res = await apiClient.post('/google-leads/save-direct', { leads });
+  clearApiCaches();
+  return res;
+};
 
 export default apiClient;

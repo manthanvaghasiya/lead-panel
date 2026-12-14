@@ -69,7 +69,11 @@ app.use(async (req, res, next) => {
     if (!MONGODB_URI) {
       throw new Error('MONGODB_URI environment variable is not configured.');
     }
-    await mongoose.connect(MONGODB_URI);
+    await mongoose.connect(MONGODB_URI, {
+      maxPoolSize: 15,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 20000,
+    });
     next();
   } catch (error) {
     console.error('[DB-CONNECT] Connection failed:', error.message);

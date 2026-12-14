@@ -4,12 +4,12 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, Legend,
   AreaChart, Area, CartesianGrid
 } from 'recharts';
-import { getLeads } from '../api/apiClient';
+import { getLeads, getCachedLeads } from '../api/apiClient';
 import { Users, Target, CheckCircle, TrendingDown, ArrowUpRight, Activity } from 'lucide-react';
 
 function Analytics() {
-  const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [leads, setLeads] = useState(() => getCachedLeads() || []);
+  const [loading, setLoading] = useState(() => !getCachedLeads());
 
   useEffect(() => {
     fetchLeads();

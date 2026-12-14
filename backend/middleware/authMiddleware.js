@@ -18,6 +18,31 @@ const { logAudit } = require('../services/auditLogger');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'webiox_enterprise_super_secret_key_2026_jwt_protect!';
 const SESSION_INACTIVITY_LIMIT_MS = 7 * 24 * 60 * 60 * 1000; // 7 Days Session Expiration
+const AUTH_USER_CACHE_TTL_MS = 60 * 1000; // 60s in-memory cache to avoid DB hit per request
+const LAST_ACTIVE_SYNC_INTERVAL_MS = 5 * 60 * 1000; // Throttle lastActive writes to once per 5 mins
+const userCache = new Map();
+
+function getCachedUser(userId) {
+  const entry = userCache.get(userId);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > AUTH_USER_CACHE_TTL_MS) {
+    userCache.delete(userId);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedUser(userId, userDoc, lastDbSyncAt) {
+  if (userCache.size >= 500) {
+    const firstKey = userCache.keys().next().value;
+    if (firstKey) userCache.delete(firstKey);
+  }
+  userCache.set(userId, {
+    user: userDoc,
+    cachedAt: Date.now(),
+    lastDbSyncAt: lastDbSyncAt ?? Date.now(),
+  });
+}
 
 /**
  * Protect Middleware:
@@ -46,25 +71,33 @@ const protect = async (req, res, next) => {
   try {
     // Cryptographically verify token signature
     const decoded = jwt.verify(token, JWT_SECRET);
+    const cacheKey = String(decoded.id);
+    const now = Date.now();
 
-    // Retrieve active user from DB to verify user is still valid and active
-    const user = await User.findById(decoded.id).select('-password');
+    let cacheEntry = getCachedUser(cacheKey);
+    let user = cacheEntry?.user;
+
     if (!user) {
-      logAudit({
-        action: 'SECURITY_UNAUTHORIZED_ACCESS_ATTEMPT',
-        req,
-        status: 'BLOCKED',
-        details: { reason: 'User associated with token no longer exists', decodedId: decoded.id },
-      });
-      return res.status(401).json({ success: false, message: 'User account no longer exists.' });
+      // Cache miss: retrieve active user from DB with .lean() (zero Mongoose hydration overhead)
+      user = await User.findById(decoded.id).select('-password').lean();
+      if (!user) {
+        logAudit({
+          action: 'SECURITY_UNAUTHORIZED_ACCESS_ATTEMPT',
+          req,
+          status: 'BLOCKED',
+          details: { reason: 'User associated with token no longer exists', decodedId: decoded.id },
+        });
+        return res.status(401).json({ success: false, message: 'User account no longer exists.' });
+      }
+      setCachedUser(cacheKey, user, 0);
+      cacheEntry = getCachedUser(cacheKey);
     }
 
-    // Enforce 15-Minute Session Inactivity Timeout (NIST 800-63B Section 7.2)
-    const now = Date.now();
+    // Enforce Session Inactivity Timeout
     const lastActive = user.lastActive ? new Date(user.lastActive).getTime() : now;
 
     if (now - lastActive > SESSION_INACTIVITY_LIMIT_MS) {
-      // Clear session cookie upon inactivity expiry
+      userCache.delete(cacheKey);
       res.clearCookie('session_token', {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
@@ -76,7 +109,7 @@ const protect = async (req, res, next) => {
         req,
         user,
         status: 'SUCCESS',
-        details: { reason: 'Session expired due to 15 minutes of inactivity' },
+        details: { reason: 'Session expired due to inactivity' },
       });
 
       return res.status(401).json({
@@ -86,10 +119,15 @@ const protect = async (req, res, next) => {
       });
     }
 
-    // Refresh lastActive timestamp asynchronously without blocking or failing on concurrent writes
-    User.updateOne({ _id: user._id }, { $set: { lastActive: new Date() } }).catch(err => {
-      console.warn('[AUTH] Non-fatal lastActive update error:', err.message);
-    });
+    // Throttle lastActive DB updates (at most once every 5 minutes per user)
+    if (!cacheEntry || now - cacheEntry.lastDbSyncAt > LAST_ACTIVE_SYNC_INTERVAL_MS) {
+      const updatedTime = new Date(now);
+      user.lastActive = updatedTime;
+      setCachedUser(cacheKey, user, now);
+      User.updateOne({ _id: user._id }, { $set: { lastActive: updatedTime } }).catch(err => {
+        console.warn('[AUTH] Non-fatal lastActive update error:', err.message);
+      });
+    }
 
     // Attach validated user context to request
     req.user = user;

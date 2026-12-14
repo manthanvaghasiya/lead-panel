@@ -69,6 +69,10 @@ const leadSchema = new mongoose.Schema({
   timestamps: true
 });
 
+leadSchema.index({ updatedAt: -1 });
+leadSchema.index({ department: 1, updatedAt: -1 });
+leadSchema.index({ isOldData: 1, department: 1, updatedAt: -1 });
+
 /**
  * Pre-save lifecycle hook:
  * Automatically encrypts plaintext mobile numbers into AES-256-GCM ciphertexts
@@ -95,20 +99,17 @@ leadSchema.pre('save', function (next) {
 });
 
 /**
- * Decrypts and dynamically masks PII fields based on requesting user's RBAC role.
- * - 'admin', 'tech', 'marketing': Full access to decrypted contact details.
- * - 'agent' / lower-privileged: Data minimization / masked telephone & email.
- *
- * @param {string} userRole - 'admin' | 'tech' | 'marketing' | 'agent'
- * @returns {Object} Cleaned lead representation
+ * Fast plain-object formatter & PII decryptor that works directly on .lean() objects
+ * without Mongoose Document hydration overhead.
  */
-leadSchema.methods.formatForRole = function (userRole) {
-  const leadObj = this.toObject();
+function formatLeadObjectForRole(rawLead, userRole) {
+  if (!rawLead) return rawLead;
+  const leadObj = { ...rawLead };
 
   // Ensure _id and callLog _ids are hex strings
-  leadObj._id = this._id.toString();
-  if (Array.isArray(leadObj.callLogs)) {
-    leadObj.callLogs = leadObj.callLogs.map(log => ({
+  leadObj._id = rawLead._id ? rawLead._id.toString() : rawLead._id;
+  if (Array.isArray(rawLead.callLogs)) {
+    leadObj.callLogs = rawLead.callLogs.map(log => ({
       ...log,
       _id: log._id ? log._id.toString() : log._id,
     }));
@@ -124,24 +125,36 @@ leadSchema.methods.formatForRole = function (userRole) {
     // Apply GDPR Data Minimization: Mask sensitive PII for agents
     leadObj.mobile = maskPhone(decryptedMobile);
     if (leadObj.socials) {
-      leadObj.socials.emails = maskEmail(decryptedEmails);
-      leadObj.socials.phones = maskPhone(leadObj.socials.phones);
+      leadObj.socials = {
+        ...leadObj.socials,
+        emails: maskEmail(decryptedEmails),
+        phones: maskPhone(leadObj.socials.phones),
+      };
     }
   } else {
     // Full authorized access for department heads and administrators
     leadObj.mobile = decryptedMobile;
     if (leadObj.socials) {
-      leadObj.socials.emails = decryptedEmails;
+      leadObj.socials = {
+        ...leadObj.socials,
+        emails: decryptedEmails,
+      };
     }
   }
 
   // Never expose internal cryptographic search hash to the client
   delete leadObj.mobileBlindIndex;
 
-  leadObj.isOldData = Boolean(this.isOldData);
-  leadObj.department = this.department || 'tech';
+  leadObj.isOldData = Boolean(rawLead.isOldData);
+  leadObj.department = rawLead.department || 'tech';
 
   return leadObj;
+}
+
+leadSchema.statics.formatPlainForRole = formatLeadObjectForRole;
+
+leadSchema.methods.formatForRole = function (userRole) {
+  return formatLeadObjectForRole(this.toObject(), userRole);
 };
 
 module.exports = mongoose.model('Lead', leadSchema);
