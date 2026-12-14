@@ -22,6 +22,8 @@ function Pipeline() {
 
   useEffect(() => {
     fetchLeads();
+    const timer = setTimeout(() => { import('./LeadDetail').catch(() => {}); }, 500);
+    return () => clearTimeout(timer);
   }, []);
 
   const fetchLeads = async () => {

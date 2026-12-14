@@ -14,6 +14,8 @@ function Dashboard() {
 
   useEffect(() => {
     fetchLeads();
+    const timer = setTimeout(() => { import('./LeadDetail').catch(() => {}); }, 600);
+    return () => clearTimeout(timer);
   }, []);
 
   const fetchLeads = async () => {

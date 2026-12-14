@@ -1,20 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin } from 'react-icons/fa';
-import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeads } from '../api/apiClient';
+import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
-import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
+
+const UpdateLeadModal = lazy(() => import('../components/Modals/UpdateLeadModal'));
 
 function LeadDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const cachedMatch = (() => {
-    const list = getCachedLeads();
-    return Array.isArray(list) ? list.find(l => l._id === id) || null : null;
-  })();
+  const cachedMatch = getCachedLeadById(id);
   const [lead, setLead] = useState(cachedMatch);
   const [loading, setLoading] = useState(!cachedMatch);
   const [error, setError] = useState(null);
@@ -23,9 +21,17 @@ function LeadDetail() {
   
   // Call Log Form
   const [note, setNote] = useState('');
-  const [logType, setLogType] = useState('Cold');
-  const [logStatus, setLogStatus] = useState('Pending');
-  const [nextFollowup, setNextFollowup] = useState('');
+  const [logType, setLogType] = useState(cachedMatch?.type || 'Cold');
+  const [logStatus, setLogStatus] = useState(cachedMatch?.status || 'Pending');
+  const [nextFollowup, setNextFollowup] = useState(() => {
+    if (cachedMatch?.followupDate) {
+      const d = new Date(cachedMatch.followupDate);
+      if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+    }
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    return tomorrow.toISOString().split('T')[0];
+  });
   const [editingLogId, setEditingLogId] = useState(null);
 
   // Advanced Log Filters
@@ -120,7 +126,14 @@ function LeadDetail() {
   };
 
   useEffect(() => {
-    fetchLead(Boolean(cachedMatch));
+    const freshCached = getCachedLeadById(id);
+    if (freshCached) {
+      setLead(freshCached);
+      setLogType(freshCached.type || 'Cold');
+      setLogStatus(freshCached.status || 'Pending');
+      setLoading(false);
+    }
+    fetchLead(Boolean(freshCached));
 
     let lastFetchAt = Date.now();
     const handleVisibilityChange = () => {
@@ -240,19 +253,21 @@ function LeadDetail() {
       });
   };
 
-  const filteredLogs = (lead?.callLogs || []).filter(log => {
-    if (!log) return false;
-    if (logSearch && !(log.note || '').toLowerCase().includes(logSearch.toLowerCase())) {
-      return false;
-    }
-    if (logFilterType && log.typeAtTime !== logFilterType) {
-      return false;
-    }
-    if (logFilterStatus && log.statusAtTime !== logFilterStatus) {
-      return false;
-    }
-    return true;
-  });
+  const filteredLogs = useMemo(() => {
+    return (lead?.callLogs || []).filter(log => {
+      if (!log) return false;
+      if (logSearch && !(log.note || '').toLowerCase().includes(logSearch.toLowerCase())) {
+        return false;
+      }
+      if (logFilterType && log.typeAtTime !== logFilterType) {
+        return false;
+      }
+      if (logFilterStatus && log.statusAtTime !== logFilterStatus) {
+        return false;
+      }
+      return true;
+    });
+  }, [lead?.callLogs, logSearch, logFilterType, logFilterStatus]);
 
   if (loading) {
     return (
@@ -1076,16 +1091,18 @@ function LeadDetail() {
 
       {/* Update Lead Modal */}
       {isUpdateModalOpen && (
-        <UpdateLeadModal 
-          lead={lead}
-          onClose={() => setIsUpdateModalOpen(false)}
-          onSuccess={(updatedData) => {
-            setLead(updatedData);
-            setLogType(updatedData.type || 'Cold');
-            setLogStatus(updatedData.status || 'Pending');
-            setIsUpdateModalOpen(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <UpdateLeadModal 
+            lead={lead}
+            onClose={() => setIsUpdateModalOpen(false)}
+            onSuccess={(updatedData) => {
+              setLead(updatedData);
+              setLogType(updatedData.type || 'Cold');
+              setLogStatus(updatedData.status || 'Pending');
+              setIsUpdateModalOpen(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {contactActionType && (
