@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useMemo } from 'react';
+import { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
@@ -719,6 +719,8 @@ function AddLeadModal({ onClose, onSuccess }) {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
 
+  const [step, setStep] = useState(1);
+  const modalBodyRef = useRef(null);
   const [formData, setFormData] = useState({
     name: '', ownerName: '', mobile: '', address: '', mapsUrl: '', website: '', city: '', businessType: '', source: 'Website', type: 'Cold', status: 'Pending',
     department: 'tech', isOldData: false,
@@ -727,21 +729,40 @@ function AddLeadModal({ onClose, onSuccess }) {
   });
   const isFollowUpSelected = (formData.status || '').toLowerCase().includes('follow');
   const [loading, setLoading] = useState(false);
+
+  // Step 1 Lead AI Magic Fill states
   const [magicText, setMagicText] = useState('');
   const [extracting, setExtracting] = useState(false);
   const [imagePayload, setImagePayload] = useState(null);
   const [magicFeedback, setMagicFeedback] = useState(null);
 
+  // Step 2 Follow-up AI Call Logger states
+  const [followupMagicText, setFollowupMagicText] = useState('');
+  const [extractingFollowup, setExtractingFollowup] = useState(false);
+  const [followupImagePayload, setFollowupImagePayload] = useState(null);
+  const [followupMagicFeedback, setFollowupMagicFeedback] = useState(null);
+
   const handleImageChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setMagicFeedback(null);
-    try {
-      const prepared = await prepareImageForAI(file);
-      setImagePayload(prepared);
-    } catch (err) {
-      console.error(err);
-      setMagicFeedback({ type: 'error', text: 'Could not read image file. Please try another photo.' });
+    if (step === 2) {
+      setFollowupMagicFeedback(null);
+      try {
+        const prepared = await prepareImageForAI(file);
+        setFollowupImagePayload(prepared);
+      } catch (err) {
+        console.error(err);
+        setFollowupMagicFeedback({ type: 'error', text: 'Could not read image file.' });
+      }
+    } else {
+      setMagicFeedback(null);
+      try {
+        const prepared = await prepareImageForAI(file);
+        setImagePayload(prepared);
+      } catch (err) {
+        console.error(err);
+        setMagicFeedback({ type: 'error', text: 'Could not read image file. Please try another photo.' });
+      }
     }
     e.target.value = '';
   };
@@ -754,13 +775,20 @@ function AddLeadModal({ onClose, onSuccess }) {
         if (items[i].type.indexOf('image') !== -1) {
           const file = items[i].getAsFile();
           if (file) {
-            setMagicFeedback(null);
             try {
               const prepared = await prepareImageForAI(file);
-              setImagePayload(prepared);
+              if (step === 2) {
+                setFollowupMagicFeedback(null);
+                setFollowupImagePayload(prepared);
+              } else {
+                setMagicFeedback(null);
+                setImagePayload(prepared);
+              }
             } catch (err) {
               console.error(err);
-              setMagicFeedback({ type: 'error', text: 'Failed to read pasted image.' });
+              const errState = { type: 'error', text: 'Failed to read pasted image.' };
+              if (step === 2) setFollowupMagicFeedback(errState);
+              else setMagicFeedback(errState);
             }
           }
           break;
@@ -769,7 +797,13 @@ function AddLeadModal({ onClose, onSuccess }) {
     };
     document.addEventListener('paste', handlePaste);
     return () => document.removeEventListener('paste', handlePaste);
-  }, []);
+  }, [step]);
+
+  useEffect(() => {
+    if (modalBodyRef.current) {
+      modalBodyRef.current.scrollTop = 0;
+    }
+  }, [step]);
 
   const handleMagicFill = async () => {
     if (!magicText.trim() && !imagePayload) return;
@@ -818,15 +852,97 @@ function AddLeadModal({ onClose, onSuccess }) {
     }
   };
 
+  const handleFollowupMagicFill = async () => {
+    if (!followupMagicText.trim() && !followupImagePayload) return;
+    setExtractingFollowup(true);
+    setFollowupMagicFeedback(null);
+    try {
+      const { data } = await extractLogFromText(
+        followupMagicText,
+        followupImagePayload?.base64 || null,
+        followupImagePayload?.mimeType || null
+      );
+
+      const filled = [];
+      setFormData(prev => {
+        const next = { ...prev };
+        if (data.note) {
+          next.followupNote = data.note;
+          filled.push('Notes');
+        }
+        if (data.outcome) {
+          next.followupOutcome = data.outcome;
+          filled.push('Outcome');
+        }
+        if (['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(data.typeAtTime)) {
+          next.type = data.typeAtTime;
+          filled.push('Type');
+        }
+        if (['New', 'Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost', 'Permanently Lost'].includes(data.statusAtTime)) {
+          next.status = data.statusAtTime;
+          filled.push('Status');
+        }
+        if (data.nextFollowup) {
+          next.followupDate = data.nextFollowup;
+          filled.push('Follow-up Date');
+        }
+        return next;
+      });
+
+      if (filled.length > 0) {
+        setFollowupMagicFeedback({
+          type: 'success',
+          text: `AI Auto-filled: ${filled.join(', ')}. Review below & Save Lead.`
+        });
+      } else {
+        setFollowupMagicFeedback({
+          type: 'warning',
+          text: 'Could not extract clear follow-up details. Try dictating clearer notes or dates.'
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      if (followupMagicText.trim() && !followupImagePayload) {
+        const txt = followupMagicText.trim();
+        setFormData(prev => ({
+          ...prev,
+          followupNote: txt,
+          type: /\bhot\b/i.test(txt) ? 'Hot' : /\bwarm\b/i.test(txt) ? 'Warm' : prev.type,
+        }));
+        setFollowupMagicFeedback({
+          type: 'warning',
+          text: 'AI offline — copied dictated text into Follow-up Notes.'
+        });
+        return;
+      }
+      setFollowupMagicFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to extract follow-up details.'
+      });
+    } finally {
+      setExtractingFollowup(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (step === 1 && isFollowUpSelected) {
+      setFormData(prev => ({
+        ...prev,
+        followupDate: prev.followupDate || getOffsetDateStr(1)
+      }));
+      setStep(2);
+      return;
+    }
+
     setLoading(true);
     try {
+      const hasFollowupDetails = isFollowUpSelected || Boolean(formData.followupDate || formData.followupNote.trim() || formData.followupOutcome.trim());
       const payload = {
         ...formData,
-        followupDate: isFollowUpSelected && formData.followupDate ? formData.followupDate : null,
-        followupNote: isFollowUpSelected ? formData.followupNote : '',
-        followupOutcome: isFollowUpSelected ? formData.followupOutcome : '',
+        followupDate: hasFollowupDetails && formData.followupDate ? formData.followupDate : null,
+        followupNote: hasFollowupDetails ? formData.followupNote : '',
+        followupOutcome: hasFollowupDetails ? formData.followupOutcome : '',
       };
       const { data } = await createLead(payload);
       onSuccess(data);
@@ -842,12 +958,29 @@ function AddLeadModal({ onClose, onSuccess }) {
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
       <div className="bg-white border border-border rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
         <div className="flex justify-between items-center p-4 border-b border-border bg-white/50 shrink-0">
-          <h3 className="font-medium text-lg">Add New Lead</h3>
+          <div>
+            <h3 className="font-medium text-lg">
+              {step === 2 ? 'Follow-up Form (AI Assist)' : 'Add New Lead'}
+            </h3>
+            {isFollowUpSelected && (
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold mt-0.5">
+                <span className={step === 1 ? 'text-purple-700' : 'text-emerald-600'}>
+                  {step === 1 ? '1. Lead Details' : '✓ 1. Lead Details'}
+                </span>
+                <span className="text-slate-300">→</span>
+                <span className={step === 2 ? 'text-indigo-700' : 'text-slate-400'}>
+                  2. Follow-up &amp; AI Log
+                </span>
+              </div>
+            )}
+          </div>
           <button onClick={onClose} className="text-slate-500 hover:text-slate-900 transition-colors">
             <X size={20} />
           </button>
         </div>
-        <div className="p-5 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
+        <div ref={modalBodyRef} className="p-5 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
+          {step === 1 ? (
+          <>
           
           {/* AI Magic Fill Section */}
           <div className="bg-purple-50 border border-purple-100 rounded-lg p-3">
@@ -1056,90 +1189,229 @@ function AddLeadModal({ onClose, onSuccess }) {
               <option value="Lost">Lost</option>
               <option value="Permanently Lost">Permanently Lost</option>
             </select>
+            {isFollowUpSelected && (
+              <p className="text-[11px] text-indigo-600 font-medium mt-1.5 flex items-center gap-1">
+                <Sparkles size={12} /> Click Next to fill out the AI Follow-up form before saving.
+              </p>
+            )}
           </div>
 
-          {isFollowUpSelected && (
-            <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
-                  <Calendar size={14} className="text-amber-600" />
-                  Follow-up Schedule &amp; Details
-                </span>
-                <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                  Auto-adds to Follow-ups
-                </span>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[11px] uppercase tracking-wider text-slate-600 font-semibold">
-                    Next Follow-up Date <span className="text-red-500">*</span>
-                  </label>
-                  <div className="flex items-center gap-1">
-                    {[
-                      { label: 'Today', days: 0 },
-                      { label: 'Tomorrow', days: 1 },
-                      { label: '+3d', days: 3 },
-                      { label: '+7d', days: 7 }
-                    ].map(preset => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => setFormData({ ...formData, followupDate: getOffsetDateStr(preset.days) })}
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded border transition-colors ${
-                          formData.followupDate === getOffsetDateStr(preset.days)
-                            ? 'bg-amber-600 text-white border-amber-600'
-                            : 'bg-white text-amber-800 border-amber-200 hover:bg-amber-100'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <input
-                  required
-                  type="date"
-                  className="input-field bg-white"
-                  value={formData.followupDate}
-                  onChange={e => setFormData({ ...formData, followupDate: e.target.value })}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] uppercase tracking-wider text-slate-600 font-semibold mb-1">
-                  Follow-up Purpose / Outcome
-                </label>
-                <input
-                  type="text"
-                  className="input-field bg-white"
-                  placeholder="e.g. Call back for pricing, Send proposal, Demo sync"
-                  value={formData.followupOutcome}
-                  onChange={e => setFormData({ ...formData, followupOutcome: e.target.value })}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] uppercase tracking-wider text-slate-600 font-semibold mb-1">
-                  Follow-up Notes / Remarks
-                </label>
-                <textarea
-                  rows="2"
-                  className="input-field bg-white resize-none text-sm"
-                  placeholder="Enter discussion summary or what to talk about on the follow-up..."
-                  value={formData.followupNote}
-                  onChange={e => setFormData({ ...formData, followupNote: e.target.value })}
-                />
-              </div>
-            </div>
-          )}
           <div className="mt-4 flex gap-3 justify-end">
             <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-            <button type="submit" disabled={loading} className="btn-primary min-w-[100px]">
-              {loading ? 'Saving...' : 'Save Lead'}
+            <button type="submit" disabled={loading} className="btn-primary min-w-[110px]">
+              {isFollowUpSelected ? 'Next →' : (loading ? 'Saving...' : 'Save Lead')}
             </button>
           </div>
         </form>
+        </>
+        ) : (
+        <>
+          {/* Lead Summary Strip */}
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900 truncate">{formData.name}</div>
+              <div className="text-[11px] text-slate-500 truncate">{formData.mobile}{formData.city ? ` • ${formData.city}` : ''}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 shrink-0 px-2 py-1 rounded hover:bg-indigo-50 transition-colors"
+            >
+              Edit Lead Info
+            </button>
+          </div>
+
+          {/* AI Follow-up Auto-Fill Section (matching AI Call Logger) */}
+          <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3">
+            <div className="flex justify-between items-center mb-2">
+              <label className="text-xs uppercase tracking-wider text-indigo-700 font-bold flex items-center gap-1">
+                <Sparkles size={14}/> AI Follow-up Fill
+              </label>
+
+              <div className="flex items-center gap-3">
+                {(followupMagicText || followupImagePayload) && (
+                  <button
+                    type="button"
+                    onClick={() => { setFollowupMagicText(''); setFollowupImagePayload(null); setFollowupMagicFeedback(null); }}
+                    className="text-xs text-slate-500 hover:text-slate-700 font-medium"
+                  >
+                    Clear
+                  </button>
+                )}
+
+                <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-xs font-semibold">
+                  <ImagePlus size={16} />
+                  <span>Upload Note</span>
+                  <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+                </label>
+              </div>
+            </div>
+
+            {followupImagePayload?.preview && (
+              <div className="relative inline-block mb-2">
+                <img src={followupImagePayload.preview} alt="Follow-up Note Preview" className="h-16 rounded border border-indigo-200 object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setFollowupImagePayload(null)}
+                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 shadow-md"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <textarea
+                rows="2"
+                className="w-full border border-indigo-200 rounded-md p-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-none flex-1 bg-white placeholder:text-indigo-300"
+                placeholder="Dictate notes or paste WhatsApp/note image (Ctrl+V), e.g. 'Client is hot, send proposal tomorrow...'"
+                value={followupMagicText}
+                onChange={e => setFollowupMagicText(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={handleFollowupMagicFill}
+                disabled={extractingFollowup || (!followupMagicText.trim() && !followupImagePayload)}
+                className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg px-3 py-2 text-sm font-semibold transition-colors flex items-center justify-center shrink-0"
+              >
+                {extractingFollowup ? 'Processing...' : '✨ Auto-Fill'}
+              </button>
+            </div>
+
+            {followupMagicFeedback && (
+              <div className={`mt-2 text-xs px-2.5 py-1.5 rounded-md font-medium ${
+                followupMagicFeedback.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : followupMagicFeedback.type === 'warning'
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                  : 'bg-red-50 text-red-700 border border-red-200'
+              }`}>
+                {followupMagicFeedback.text}
+              </div>
+            )}
+          </div>
+
+          <div className="relative py-0.5">
+            <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border"></div></div>
+            <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-slate-400 uppercase tracking-wider">Follow-up Details</span></div>
+          </div>
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Notes</label>
+              <textarea
+                rows={3}
+                className="w-full border border-slate-200 rounded-md p-2.5 text-sm focus:border-primary focus:outline-none resize-none"
+                placeholder="What did you discuss or what should happen on the follow-up?"
+                value={formData.followupNote}
+                onChange={e => {
+                  const val = e.target.value;
+                  const updates = { followupNote: val };
+                  if (val.toLowerCase().includes('lost') || val.toLowerCase().includes('close')) {
+                    updates.status = 'Lost';
+                    updates.followupDate = '';
+                  }
+                  setFormData({ ...formData, ...updates });
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Purpose / Outcome</label>
+              <input
+                type="text"
+                className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
+                placeholder="e.g. Send proposal, Call back for pricing, Demo sync"
+                value={formData.followupOutcome}
+                onChange={e => setFormData({ ...formData, followupOutcome: e.target.value })}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Type</label>
+                <select
+                  className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
+                  value={formData.type}
+                  onChange={e => setFormData({ ...formData, type: e.target.value })}
+                >
+                  <option value="Hot">Hot</option>
+                  <option value="Warm">Warm</option>
+                  <option value="Cold">Cold</option>
+                  <option value="Won">Won</option>
+                  <option value="Lost">Lost</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Status</label>
+                <select
+                  className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
+                  value={formData.status}
+                  onChange={e => setFormData({ ...formData, status: e.target.value })}
+                >
+                  <option value="Follow-up Letter">Follow-up Letter</option>
+                  <option value="Pending">Pending</option>
+                  <option value="In Process">In Process</option>
+                  <option value="Send Detail">Send Detail</option>
+                  <option value="Contacted">Contacted</option>
+                  <option value="Won">Won</option>
+                  <option value="Lost">Lost</option>
+                  <option value="Permanently Lost">Permanently Lost</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 flex items-center gap-1">
+                  <Calendar size={13} className="text-indigo-600" />
+                  Set Next Follow-up <span className="text-red-500">*</span>
+                </label>
+                <div className="flex items-center gap-1">
+                  {[
+                    { label: 'Today', days: 0 },
+                    { label: 'Tomorrow', days: 1 },
+                    { label: '+3d', days: 3 },
+                    { label: '+7d', days: 7 }
+                  ].map(preset => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, followupDate: getOffsetDateStr(preset.days) })}
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded border transition-colors ${
+                        formData.followupDate === getOffsetDateStr(preset.days)
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <input
+                required={formData.status !== 'Lost' && formData.status !== 'Permanently Lost' && formData.status !== 'Won'}
+                type="date"
+                className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
+                value={formData.followupDate}
+                onChange={e => setFormData({ ...formData, followupDate: e.target.value })}
+              />
+            </div>
+
+            <div className="mt-2 flex gap-3 justify-between">
+              <button type="button" onClick={() => setStep(1)} className="btn-secondary">
+                ← Back
+              </button>
+              <div className="flex gap-2">
+                <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+                <button type="submit" disabled={loading} className="btn-primary min-w-[110px]">
+                  {loading ? 'Saving...' : 'Save Lead'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </>
+        )}
       </div>
       </div>
     </div>
