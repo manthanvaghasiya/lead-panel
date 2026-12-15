@@ -189,11 +189,27 @@ router.post('/', async (req, res) => {
         ? Boolean(req.body.isOldData)
         : false;
 
+    const initialCallLogs = [];
+    const noteStr = req.body.followupNote ? String(req.body.followupNote).trim() : '';
+    const outcomeStr = req.body.followupOutcome ? String(req.body.followupOutcome).trim() : '';
+    if (noteStr || outcomeStr) {
+      initialCallLogs.push({
+        note: (noteStr || outcomeStr).substring(0, 1000),
+        statusAtTime: validData.status || 'Follow-up Letter',
+        typeAtTime: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(validData.type) ? validData.type : 'Cold',
+        nextFollowup: validData.followupDate || null,
+        outcome: outcomeStr.substring(0, 200),
+        date: new Date(),
+      });
+    }
+
+    const { followupNote: _fn, followupOutcome: _fo, ...leadFields } = validData;
     const lead = new Lead({
-      ...validData,
+      ...leadFields,
       mobile: mobileClean,
       department: assignedDepartment,
       isOldData,
+      ...(initialCallLogs.length > 0 ? { callLogs: initialCallLogs } : {}),
     });
 
     const newLead = await lead.save();

@@ -389,6 +389,20 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
               </div>
             </div>
 
+            {((formData.status || '').toLowerCase().includes('follow') || formData.followupDate) && (
+              <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3">
+                <label className="block text-xs uppercase tracking-wider text-amber-800 font-bold mb-1">
+                  Next Follow-up Date
+                </label>
+                <input
+                  type="date"
+                  className="w-full border border-amber-300 rounded-lg p-2.5 text-sm bg-white focus:border-amber-600 focus:outline-none"
+                  value={formData.followupDate || ''}
+                  onChange={e => setFormData({ ...formData, followupDate: e.target.value })}
+                />
+              </div>
+            )}
+
             {/* Department and Data Era Controls */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
               <div>

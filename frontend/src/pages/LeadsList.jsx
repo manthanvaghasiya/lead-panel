@@ -6,7 +6,7 @@ import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
-import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2 } from 'lucide-react';
+import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, Calendar } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 
 const prefetchLeadDetail = () => {
@@ -712,11 +712,20 @@ function LeadsList() {
 }
 
 function AddLeadModal({ onClose, onSuccess }) {
+  const getOffsetDateStr = (days = 1) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
   const [formData, setFormData] = useState({
     name: '', ownerName: '', mobile: '', address: '', mapsUrl: '', website: '', city: '', businessType: '', source: 'Website', type: 'Cold', status: 'Pending',
     department: 'tech', isOldData: false,
+    followupDate: '', followupNote: '', followupOutcome: '',
     socials: { instagram: '', facebook: '', youtube: '', linkedin: '' }
   });
+  const isFollowUpSelected = (formData.status || '').toLowerCase().includes('follow');
   const [loading, setLoading] = useState(false);
   const [magicText, setMagicText] = useState('');
   const [extracting, setExtracting] = useState(false);
@@ -813,7 +822,13 @@ function AddLeadModal({ onClose, onSuccess }) {
     e.preventDefault();
     setLoading(true);
     try {
-      const { data } = await createLead(formData);
+      const payload = {
+        ...formData,
+        followupDate: isFollowUpSelected && formData.followupDate ? formData.followupDate : null,
+        followupNote: isFollowUpSelected ? formData.followupNote : '',
+        followupOutcome: isFollowUpSelected ? formData.followupOutcome : '',
+      };
+      const { data } = await createLead(payload);
       onSuccess(data);
     } catch (err) {
       console.error(err);
@@ -1018,7 +1033,19 @@ function AddLeadModal({ onClose, onSuccess }) {
           </div>
           <div>
             <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Initial Status</label>
-            <select className="input-field" value={formData.status} onChange={e => setFormData({...formData, status: e.target.value})}>
+            <select
+              className="input-field"
+              value={formData.status}
+              onChange={e => {
+                const newStatus = e.target.value;
+                const willBeFollowUp = newStatus.toLowerCase().includes('follow');
+                setFormData(prev => ({
+                  ...prev,
+                  status: newStatus,
+                  followupDate: willBeFollowUp && !prev.followupDate ? getOffsetDateStr(1) : prev.followupDate
+                }));
+              }}
+            >
               <option value="New">New</option>
               <option value="Pending">Pending</option>
               <option value="In Process">In Process</option>
@@ -1030,6 +1057,82 @@ function AddLeadModal({ onClose, onSuccess }) {
               <option value="Permanently Lost">Permanently Lost</option>
             </select>
           </div>
+
+          {isFollowUpSelected && (
+            <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+                  <Calendar size={14} className="text-amber-600" />
+                  Follow-up Schedule &amp; Details
+                </span>
+                <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                  Auto-adds to Follow-ups
+                </span>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-600 font-semibold">
+                    Next Follow-up Date <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[
+                      { label: 'Today', days: 0 },
+                      { label: 'Tomorrow', days: 1 },
+                      { label: '+3d', days: 3 },
+                      { label: '+7d', days: 7 }
+                    ].map(preset => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, followupDate: getOffsetDateStr(preset.days) })}
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded border transition-colors ${
+                          formData.followupDate === getOffsetDateStr(preset.days)
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-white text-amber-800 border-amber-200 hover:bg-amber-100'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  required
+                  type="date"
+                  className="input-field bg-white"
+                  value={formData.followupDate}
+                  onChange={e => setFormData({ ...formData, followupDate: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-slate-600 font-semibold mb-1">
+                  Follow-up Purpose / Outcome
+                </label>
+                <input
+                  type="text"
+                  className="input-field bg-white"
+                  placeholder="e.g. Call back for pricing, Send proposal, Demo sync"
+                  value={formData.followupOutcome}
+                  onChange={e => setFormData({ ...formData, followupOutcome: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-slate-600 font-semibold mb-1">
+                  Follow-up Notes / Remarks
+                </label>
+                <textarea
+                  rows="2"
+                  className="input-field bg-white resize-none text-sm"
+                  placeholder="Enter discussion summary or what to talk about on the follow-up..."
+                  value={formData.followupNote}
+                  onChange={e => setFormData({ ...formData, followupNote: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
           <div className="mt-4 flex gap-3 justify-end">
             <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
             <button type="submit" disabled={loading} className="btn-primary min-w-[100px]">
@@ -1041,11 +1144,6 @@ function AddLeadModal({ onClose, onSuccess }) {
       </div>
     </div>
   );
-}
-
-// Simple Calendar icon for the list since it's not imported at top
-function Calendar(props) {
-  return <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>;
 }
 
 export function ViewLogsModal({ lead, onClose }) {
