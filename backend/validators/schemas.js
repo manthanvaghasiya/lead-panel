@@ -113,6 +113,7 @@ const leadInputSchema = z.object({
   mapsUrl: z.string().trim().max(500).optional().nullable().or(z.literal('')),
   website: z.string().trim().max(300).optional().nullable().or(z.literal('')),
   source: z.string().trim().max(60).optional().default('Website'),
+  leadOrigin: z.string().trim().max(100).optional().nullable().or(z.literal('')),
   department: z.string().optional().default('tech'),
   isOldData: z.boolean().optional(),
   type: z.string().optional().default('Cold'),

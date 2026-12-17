@@ -310,6 +310,7 @@ router.post('/save-direct', async (req, res) => {
         mapsUrl: item.mapsUrl ? String(item.mapsUrl).substring(0, 500) : '',
         website: item.website ? String(item.website).substring(0, 300) : '',
         source: 'Google Maps',
+        leadOrigin: 'Google Maps',
         department: 'google',
         type: 'Cold',
         status: 'New',

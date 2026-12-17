@@ -463,6 +463,7 @@ router.post('/:id/convert-to-lead', async (req, res) => {
       businessType: contact.position,
       city: contact.location || 'Surat',
       source: 'LinkedIn',
+      leadOrigin: 'LinkedIn',
       department: contact.department === 'marketing' ? 'marketing' : 'tech',
       type: contact.priority || 'Warm',
       status: 'In Process',

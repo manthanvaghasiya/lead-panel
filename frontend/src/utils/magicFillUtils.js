@@ -95,14 +95,21 @@ export function clientHeuristicLeadExtract(text) {
     const lower = u.toLowerCase();
     if (lower.includes('google.com/maps') || lower.includes('maps.google') || lower.includes('maps.app.goo.gl') || lower.includes('goo.gl/maps')) {
       if (!result.mapsUrl) result.mapsUrl = u;
+      if (!result.leadOrigin) result.leadOrigin = 'Google Maps';
     } else if (lower.includes('instagram.com')) {
       if (!result.socials.instagram) result.socials.instagram = u;
+      if (!result.leadOrigin) result.leadOrigin = /\bad|sponsor/i.test(text) ? 'Instagram Ads' : 'Instagram Save';
     } else if (lower.includes('facebook.com') || lower.includes('fb.com')) {
       if (!result.socials.facebook) result.socials.facebook = u;
     } else if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
       if (!result.socials.youtube) result.socials.youtube = u;
     } else if (lower.includes('linkedin.com')) {
       if (!result.socials.linkedin) result.socials.linkedin = u;
+      if (!result.leadOrigin) result.leadOrigin = 'LinkedIn';
+    } else if (lower.includes('upwork.com')) {
+      if (!result.leadOrigin) result.leadOrigin = 'Upwork';
+    } else if (lower.includes('freelancer.com') || lower.includes('freelancer.in')) {
+      if (!result.leadOrigin) result.leadOrigin = 'Freelancer Jobs';
     } else if (!lower.includes('wa.me') && !lower.includes('whatsapp.com')) {
       if (!result.website) result.website = u;
     }
@@ -123,6 +130,7 @@ export function clientHeuristicLeadExtract(text) {
 const VALID_TYPES = ['Hot', 'Warm', 'Cold', 'Won', 'Lost'];
 const VALID_SOURCES = ['Website', 'CRM', 'Website+CRM', 'Other'];
 const VALID_STATUSES = ['New', 'Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost', 'Permanently Lost'];
+const VALID_LEAD_ORIGINS = ['LinkedIn', 'Google Maps', 'Gemini Automation', 'Upwork', 'Freelancer Jobs', 'Screenshot', 'Instagram Ads', 'Instagram Save'];
 
 function matchEnumCaseInsensitive(val, validList) {
   const cleaned = cleanExtractedValue(val).toLowerCase();
@@ -160,6 +168,12 @@ export function mergeMagicFillLeadData(prev, rawData, allowExtendedEnums = false
   const matchedStatus = matchEnumCaseInsensitive(data.status, allowedStatuses);
   if (matchedStatus) filledFields.push('Status');
 
+  const rawOrigin = cleanExtractedValue(data.leadOrigin);
+  const matchedOrigin = rawOrigin
+    ? (matchEnumCaseInsensitive(rawOrigin, VALID_LEAD_ORIGINS) || rawOrigin)
+    : '';
+  if (matchedOrigin) filledFields.push('Lead Came From');
+
   const socialsObj = data.socials && typeof data.socials === 'object' && !Array.isArray(data.socials) ? data.socials : {};
 
   const nextFormData = {
@@ -172,6 +186,7 @@ export function mergeMagicFillLeadData(prev, rawData, allowExtendedEnums = false
     website: pick(data.website, prev.website, 'Website'),
     city: pick(data.city, prev.city, 'City'),
     businessType: pick(data.businessType, prev.businessType, 'Business Type'),
+    leadOrigin: matchedOrigin || prev.leadOrigin || '',
     type: matchedType || prev.type,
     source: matchedSource || prev.source,
     status: matchedStatus || prev.status,

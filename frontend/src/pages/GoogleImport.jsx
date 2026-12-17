@@ -56,6 +56,7 @@ export default function GoogleImport() {
         emails: r.emails || r.email || '',
         hours: r.open_hours || '',
         source: 'Google Maps',
+        leadOrigin: 'Google Maps',
         department: 'google',
         type: 'Cold',
         status: 'New',

@@ -25,6 +25,7 @@ function ImportExport() {
     { key: 'name', label: 'Name (Required)', icon: '👤' },
     { key: 'mobile', label: 'Mobile (Required)', icon: '📱' },
     { key: 'source', label: 'Ask For', icon: '🌐' },
+    { key: 'leadOrigin', label: 'Lead Came From', icon: '🧭' },
     { key: 'type', label: 'Type (Hot/Warm/Cold)', icon: '🔥' },
     { key: 'status', label: 'Status', icon: '📊' },
     { key: 'businessType', label: 'Business Type', icon: '🏢' },

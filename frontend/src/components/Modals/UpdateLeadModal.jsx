@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, Sparkles, ImagePlus, ChevronDown, CheckCircle2 } from 'lucide-react';
 import { updateLead, extractLeadFromText } from '../../api/apiClient';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../../utils/magicFillUtils';
+import LeadOriginField from '../LeadOriginField';
 
 export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -14,6 +15,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
     businessType: lead?.businessType || '',
     city: lead?.city || '',
     source: lead?.source || 'Website',
+    leadOrigin: lead?.leadOrigin || '',
     department: lead?.department || 'tech',
     isOldData: lead?.isOldData !== undefined ? lead.isOldData : false,
     type: lead?.type || 'Cold',
@@ -55,6 +57,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
         businessType: lead.businessType || '',
         city: lead.city || '',
         source: lead.source || 'Website',
+        leadOrigin: lead.leadOrigin || '',
         department: lead.department || 'tech',
         isOldData: lead.isOldData !== undefined ? Boolean(lead.isOldData) : false,
         type: lead.type || 'Cold',
@@ -388,6 +391,13 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
                 </select>
               </div>
             </div>
+
+            <LeadOriginField
+              value={formData.leadOrigin}
+              onChange={(val) => setFormData({ ...formData, leadOrigin: val })}
+              labelClassName="block text-xs uppercase tracking-wider text-slate-500 font-semibold mb-1"
+              inputClassName="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white focus:border-slate-800 focus:outline-none"
+            />
 
             {((formData.status || '').toLowerCase().includes('follow') || formData.followupDate) && (
               <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3">

@@ -389,6 +389,7 @@ router.post('/bulk-import', async (req, res) => {
         mobile: cleanMobile,
         mobileBlindIndex: blindIndex,
         source: lead.source ? String(lead.source).substring(0, 60) : 'Website',
+        leadOrigin: lead.leadOrigin ? String(lead.leadOrigin).substring(0, 100) : '',
         department: req.user?.role === 'admin' ? lead.department || 'tech' : req.user.role || 'tech',
         type: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(lead.type) ? lead.type : 'Cold',
         status: lead.status ? String(lead.status).substring(0, 60) : 'Pending',
@@ -716,6 +717,7 @@ function extractLeadHeuristic(text) {
     website: '',
     city: '',
     businessType: '',
+    leadOrigin: '',
     type: '',
     source: '',
     status: '',
@@ -795,6 +797,15 @@ function extractLeadHeuristic(text) {
   if (/\bhot\b|urgent|immediately|ready to start/i.test(text)) result.type = 'Hot';
   else if (/\bwarm\b|interested|send detail/i.test(text)) result.type = 'Warm';
 
+  // 8. Lead Came From (leadOrigin) hints
+  if (result.mapsUrl || /google maps/i.test(text)) result.leadOrigin = 'Google Maps';
+  else if (result.socials.linkedin || /\blinkedin\b/i.test(text)) result.leadOrigin = 'LinkedIn';
+  else if (/upwork\.com|\bupwork\b/i.test(text)) result.leadOrigin = 'Upwork';
+  else if (/freelancer\.(com|in)|\bfreelancer\b/i.test(text)) result.leadOrigin = 'Freelancer Jobs';
+  else if (/instagram ads|sponsored|fb\.me|meta ad/i.test(text)) result.leadOrigin = 'Instagram Ads';
+  else if (result.socials.instagram || /\binstagram\b/i.test(text)) result.leadOrigin = 'Instagram Save';
+  else if (/gemini/i.test(text)) result.leadOrigin = 'Gemini Automation';
+
   return result;
 }
 
@@ -817,6 +828,7 @@ function normalizeExtractedLead(parsed = {}, fallback = {}) {
     website: '',
     city: cleanExtractedStr(parsed.city, 100) || fallback.city || '',
     businessType: cleanExtractedStr(parsed.businessType, 100) || fallback.businessType || '',
+    leadOrigin: '',
     type: '',
     source: '',
     status: '',
@@ -865,6 +877,18 @@ function normalizeExtractedLead(parsed = {}, fallback = {}) {
   const rawStatus = cleanExtractedStr(parsed.status, 50).toLowerCase();
   const matchedStatus = validStatuses.find(s => s.toLowerCase() === rawStatus);
   if (matchedStatus) out.status = matchedStatus;
+
+  const validOrigins = ['LinkedIn', 'Google Maps', 'Gemini Automation', 'Upwork', 'Freelancer Jobs', 'Screenshot', 'Instagram Ads', 'Instagram Save'];
+  const rawOrigin = cleanExtractedStr(parsed.leadOrigin, 100);
+  if (rawOrigin) {
+    out.leadOrigin = validOrigins.find(o => o.toLowerCase() === rawOrigin.toLowerCase()) || rawOrigin;
+  } else if (out.mapsUrl) {
+    out.leadOrigin = 'Google Maps';
+  } else if (out.socials.linkedin) {
+    out.leadOrigin = 'LinkedIn';
+  } else if (fallback.leadOrigin) {
+    out.leadOrigin = fallback.leadOrigin;
+  }
 
   return out;
 }
@@ -915,6 +939,7 @@ Return strictly valid JSON with these keys:
   "mapsUrl": "Google Maps URL if present (e.g. maps.app.goo.gl or google.com/maps), else empty string",
   "type": "One of 'Hot', 'Warm', 'Cold' if clearly indicated, else empty string",
   "source": "One of 'Website', 'CRM', 'Website+CRM', 'Other' ONLY if the user specifically mentions what service they asked for, else empty string",
+  "leadOrigin": "Where the lead came from: one of 'LinkedIn', 'Google Maps', 'Gemini Automation', 'Upwork', 'Freelancer Jobs', 'Screenshot', 'Instagram Ads', 'Instagram Save' if identifiable from text/image, else empty string",
   "status": "One of 'New', 'Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted' if clearly stated, else empty string",
   "socials": {
     "instagram": "Instagram URL or @handle if found, else empty string",

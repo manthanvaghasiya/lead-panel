@@ -5,6 +5,7 @@ import { getLeads, createLead, extractLeadFromText, addCallLog, extractLogFromTe
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
+import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
 import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, Calendar } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
@@ -55,6 +56,7 @@ function LeadsList() {
     businessType: '',
     city: '',
     source: '',
+    leadOrigin: '',
     hasLogs: '',
     hasFollowup: '',
     department: '',
@@ -118,6 +120,10 @@ function LeadsList() {
   const uniqueBusinessTypes = useMemo(() => [...new Set(safeLeads.map(lead => lead.businessType).filter(Boolean))].sort(), [safeLeads]);
   const uniqueCities = useMemo(() => [...new Set(safeLeads.map(lead => lead.city).filter(Boolean))].sort(), [safeLeads]);
   const uniqueSources = useMemo(() => [...new Set(safeLeads.map(lead => lead.source).filter(Boolean))].sort(), [safeLeads]);
+  const uniqueLeadOrigins = useMemo(() => {
+    const merged = new Set([...LEAD_ORIGIN_OPTIONS, ...safeLeads.map(l => l.leadOrigin).filter(Boolean)]);
+    return [...merged];
+  }, [safeLeads]);
 
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
 
@@ -155,6 +161,9 @@ function LeadsList() {
 
       // 6. Source Filter
       if (filters.source && lead.source !== filters.source) return false;
+
+      // 6b. Lead Came From Filter
+      if (filters.leadOrigin && (lead.leadOrigin || '').toLowerCase() !== filters.leadOrigin.toLowerCase()) return false;
 
       // 7. Has Logs Filter
       if (filters.hasLogs === 'yes' && (!lead.callLogs || lead.callLogs.length === 0)) return false;
@@ -235,7 +244,7 @@ function LeadsList() {
           </h4>
           {activeFilterCount > 0 && (
             <button 
-              onClick={() => setFilters({ status: '', type: '', businessType: '', city: '', source: '', hasLogs: '', hasFollowup: '', department: '', era: '' })}
+              onClick={() => setFilters({ status: '', type: '', businessType: '', city: '', source: '', leadOrigin: '', hasLogs: '', hasFollowup: '', department: '', era: '' })}
               className="text-xs font-bold text-rose-500 bg-rose-50 px-2.5 py-1 rounded-md hover:bg-rose-100 transition-colors"
             >
               Reset All
@@ -308,6 +317,15 @@ function LeadsList() {
           >
             <option value="">Ask For: All</option>
             {uniqueSources.map(src => <option key={src} value={src}>{src}</option>)}
+          </select>
+
+          <select 
+            className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
+            value={filters.leadOrigin}
+            onChange={(e) => setFilters({ ...filters, leadOrigin: e.target.value })}
+          >
+            <option value="">Came From: All</option>
+            {uniqueLeadOrigins.map(org => <option key={org} value={org}>{org}</option>)}
           </select>
 
           <select 
@@ -396,6 +414,12 @@ function LeadsList() {
                             </div>
                           <span className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
                             {lead.source}
+                            {lead.leadOrigin && (
+                              <>
+                                <span className="mx-1 text-slate-300">•</span>
+                                <span className="text-indigo-600 font-medium truncate">{lead.leadOrigin}</span>
+                              </>
+                            )}
                             {lead.followupDate && (
                               <>
                                 <span className="mx-1 text-slate-300">•</span>
@@ -582,6 +606,11 @@ function LeadsList() {
                       }`}>
                         {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
                       </span>
+                      {lead.leadOrigin && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-indigo-50 text-indigo-700 border-indigo-200">
+                          {lead.leadOrigin}
+                        </span>
+                      )}
                     </div>
                   <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
                     <span className="font-medium text-slate-700">{lead.mobile}</span>
@@ -722,7 +751,7 @@ function AddLeadModal({ onClose, onSuccess }) {
   const [step, setStep] = useState(1);
   const modalBodyRef = useRef(null);
   const [formData, setFormData] = useState({
-    name: '', ownerName: '', mobile: '', address: '', mapsUrl: '', website: '', city: '', businessType: '', source: 'Website', type: 'Cold', status: 'Pending',
+    name: '', ownerName: '', mobile: '', address: '', mapsUrl: '', website: '', city: '', businessType: '', source: 'Website', leadOrigin: '', type: 'Cold', status: 'Pending',
     department: 'tech', isOldData: false,
     followupDate: '', followupNote: '', followupOutcome: '',
     socials: { instagram: '', facebook: '', youtube: '', linkedin: '' }
@@ -1146,6 +1175,11 @@ function AddLeadModal({ onClose, onSuccess }) {
               </select>
             </div>
           </div>
+
+          <LeadOriginField
+            value={formData.leadOrigin}
+            onChange={(val) => setFormData({ ...formData, leadOrigin: val })}
+          />
 
           <div className="grid grid-cols-2 gap-4 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
             <div>

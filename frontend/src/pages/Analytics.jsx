@@ -76,6 +76,18 @@ function Analytics() {
     leads: sourceCount[key]
   })).sort((a, b) => b.leads - a.leads);
 
+  // --- Lead Came From (Channel Origin) ---
+  const originCount = {};
+  safeLeads.forEach(l => {
+    if (l.leadOrigin) {
+      originCount[l.leadOrigin] = (originCount[l.leadOrigin] || 0) + 1;
+    }
+  });
+  const originData = Object.keys(originCount).map(key => ({
+    name: key,
+    leads: originCount[key]
+  })).sort((a, b) => b.leads - a.leads);
+
   // --- Pipeline Funnel Data ---
   const pipelineOrder = ['Pending', 'In Process', 'Contacted', 'Send Detail', 'Follow-up Letter'];
   const funnelData = pipelineOrder.map(status => {
@@ -290,6 +302,26 @@ function Analytics() {
         </div>
 
       </div>
+
+      {originData.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 flex flex-col">
+          <h3 className="text-lg font-bold text-slate-800 mb-6">Lead Came From (Channels)</h3>
+          <div className="min-h-[240px]">
+            <ResponsiveContainer width="100%" height={Math.max(220, originData.length * 42)}>
+              <BarChart data={originData} layout="vertical" margin={{ top: 0, right: 24, left: 30, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#f1f5f9" />
+                <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+                <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} width={140} tick={{ fontSize: 12, fill: '#475569', fontWeight: 500 }} />
+                <Tooltip
+                  cursor={{ fill: '#f8fafc' }}
+                  contentStyle={{ backgroundColor: '#1e293b', borderColor: '#1e293b', borderRadius: '8px', color: '#fff' }}
+                />
+                <Bar dataKey="leads" fill="#10b981" radius={[0, 4, 4, 0]} barSize={22} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
     </div>
   );

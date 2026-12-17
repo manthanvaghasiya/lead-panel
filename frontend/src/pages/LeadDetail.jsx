@@ -242,7 +242,7 @@ function LeadDetail() {
 🏠 *Address*: ${lead.address || 'N/A'}
 🏷️ *Type*: ${lead.type || 'Cold'}
 📝 *Status*: ${lead.status || 'Pending'}
-🌐 *Source*: ${lead.source || 'N/A'}
+🌐 *Ask For*: ${lead.source || 'N/A'}${lead.leadOrigin ? `\n🧭 *Came From*: ${lead.leadOrigin}` : ''}
 📅 *Next Follow-up*: ${lead.followupDate ? new Date(lead.followupDate).toLocaleDateString() : 'Not Set'}`;
 
     navigator.clipboard.writeText(summary)
@@ -567,6 +567,14 @@ function LeadDetail() {
                     {lead.source}
                   </span>
                 </div>
+                {lead.leadOrigin && (
+                  <div className="flex flex-col gap-1 col-span-2">
+                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Lead Came From</span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 w-max">
+                      {lead.leadOrigin}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Tags */}
