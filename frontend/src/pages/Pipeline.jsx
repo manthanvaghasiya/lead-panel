@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getLeads, updateLead, getCachedLeads } from '../api/apiClient';
-import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import { Search, Plus, Filter, MoreHorizontal, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, LayoutGrid, Calendar, Edit } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
@@ -46,7 +46,7 @@ function Pipeline() {
       setContactActionType(type);
     } else if (numbers.length === 1) {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') window.location.href = `whatsapp://send?phone=91${numbers[0]}&text=${encodeURIComponent(defaultWhatsappMessage)}`;
+      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
     } else {
       alert('No valid mobile number found.');
     }

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
@@ -94,7 +94,7 @@ function LeadsList() {
       setContactActionType(type);
     } else if (numbers.length === 1) {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') window.location.href = `whatsapp://send?phone=91${numbers[0]}&text=${encodeURIComponent(defaultWhatsappMessage)}`;
+      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
     } else {
       alert('No valid mobile number found.');
     }

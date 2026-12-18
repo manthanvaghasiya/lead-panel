@@ -82,11 +82,13 @@ export default function GoogleImport() {
 
     try {
       const res = await bulkImportLeads(filteredParsedLeads);
+      const importedTotal = res.data?.imported ?? res.data?.importedCount ?? 0;
+      const skippedTotal = res.data?.skipped ?? res.data?.duplicatesSkipped ?? 0;
       setImportResult({
         success: true,
-        importedCount: res.data?.importedCount ?? filteredParsedLeads.length,
-        skippedDuplicates: res.data?.duplicatesSkipped ?? 0,
-        message: `Successfully ingested ${res.data?.importedCount ?? filteredParsedLeads.length} leads into Google Department database!`
+        importedCount: importedTotal,
+        skippedDuplicates: skippedTotal,
+        message: `Successfully ingested ${importedTotal} leads into Google Department database (${skippedTotal} skipped/duplicate)!`
       });
       setRawParsedRows([]);
       setFilteredParsedLeads([]);

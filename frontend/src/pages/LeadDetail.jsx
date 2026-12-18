@@ -4,7 +4,7 @@ import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkle
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 
 const UpdateLeadModal = lazy(() => import('../components/Modals/UpdateLeadModal'));
@@ -227,7 +227,7 @@ function LeadDetail() {
       setContactActionType(type);
     } else if (numbers.length === 1) {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') window.location.href = `whatsapp://send?phone=91${numbers[0]}&text=${encodeURIComponent(defaultWhatsappMessage)}`;
+      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
     } else {
       alert('No valid mobile number found.');
     }
@@ -690,8 +690,27 @@ function LeadDetail() {
               {/* Web Summary */}
               {lead.socials?.summary && (
                 <div className="text-sm text-slate-600 bg-blue-50/50 border border-blue-100 p-3 rounded-lg leading-relaxed shadow-sm">
-                  <span className="font-bold text-blue-800 block mb-1 text-[10px] uppercase tracking-wider flex items-center gap-1"><Sparkles size={10} className="text-blue-600" /> AI Web Summary</span>
+                  <span className="font-bold text-blue-800 block mb-1 text-[10px] uppercase tracking-wider flex items-center gap-1"><Sparkles size={10} className="text-blue-600" /> AI Web Summary / Pitch Angle</span>
                   {lead.socials.summary}
+                </div>
+              )}
+
+              {/* Saved WhatsApp Pitch */}
+              {lead.socials?.whatsappMessage && (
+                <div className="text-xs text-slate-700 bg-emerald-50/60 border border-emerald-200 p-3 rounded-lg leading-relaxed shadow-sm">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="font-bold text-emerald-800 text-[10px] uppercase tracking-wider flex items-center gap-1">
+                      <MessageSquare size={11} className="text-emerald-600" /> Personalized WhatsApp Pitch
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard.writeText(lead.socials.whatsappMessage)}
+                      className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-white border border-emerald-200 px-2 py-0.5 rounded transition-colors"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <p className="whitespace-pre-wrap">{lead.socials.whatsappMessage}</p>
                 </div>
               )}
               

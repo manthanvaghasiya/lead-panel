@@ -1,7 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { FaPhoneAlt, FaWhatsapp } from 'react-icons/fa';
-import { extractMobileNumbers, defaultWhatsappMessage } from '../../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../../utils/contactUtils';
 
 export default function SelectContactModal({ lead, actionType, onClose }) {
   const numbers = extractMobileNumbers(lead?.mobile);
@@ -10,7 +10,7 @@ export default function SelectContactModal({ lead, actionType, onClose }) {
     if (actionType === 'call') {
       window.location.href = `tel:${number}`;
     } else if (actionType === 'whatsapp') {
-      window.location.href = `whatsapp://send?phone=91${number}&text=${encodeURIComponent(defaultWhatsappMessage)}`;
+      openWhatsAppChat(number, getLeadWhatsAppMessage(lead));
     }
     onClose();
   };

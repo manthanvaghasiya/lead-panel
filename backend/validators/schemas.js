@@ -88,6 +88,7 @@ const socialsSchema = z.object({
   rating: z.string().trim().max(50).optional().nullable().or(z.literal('')),
   reviews: z.string().trim().max(50).optional().nullable().or(z.literal('')),
   summary: z.string().trim().max(2000).optional().nullable().or(z.literal('')),
+  whatsappMessage: z.string().trim().max(1000).optional().nullable().or(z.literal('')),
   hours: z.string().trim().max(300).optional().nullable().or(z.literal('')),
   emails: z.string().trim().max(500).optional().nullable().or(z.literal('')),
   phones: z.string().trim().max(500).optional().nullable().or(z.literal('')),

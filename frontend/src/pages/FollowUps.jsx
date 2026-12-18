@@ -4,7 +4,7 @@ import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileTe
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 import { getLeads, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, defaultWhatsappMessage } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 import { ViewLogsModal, AddCallLogModal, getLeadId } from './LeadsList';
@@ -46,7 +46,7 @@ function FollowUps() {
       setContactActionType(type);
     } else if (numbers.length === 1) {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') window.location.href = `whatsapp://send?phone=91${numbers[0]}&text=${encodeURIComponent(defaultWhatsappMessage)}`;
+      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
     } else {
       alert('No valid mobile number found.');
     }

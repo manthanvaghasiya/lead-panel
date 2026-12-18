@@ -52,6 +52,7 @@ const leadSchema = new mongoose.Schema({
     rating: { type: String, maxlength: 20 },
     reviews: { type: String, maxlength: 20 },
     summary: { type: String, maxlength: 1000 },
+    whatsappMessage: { type: String, maxlength: 1000 },
     hours: { type: String, maxlength: 200 },
     emails: { type: String, maxlength: 500 },
     phones: { type: String, maxlength: 500 },

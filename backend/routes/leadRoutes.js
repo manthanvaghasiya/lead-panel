@@ -144,6 +144,109 @@ router.get('/:id', async (req, res) => {
 // 3. LEAD CREATION & UPDATE (Zod Validation & PII Encryption)
 // =========================================================================
 
+const ALLOWED_LEAD_TYPES = ['Hot', 'Warm', 'Cold', 'Won', 'Lost'];
+
+function normalizeMobileNumber(rawMobile) {
+  if (rawMobile === undefined || rawMobile === null) return '';
+  let digits = String(rawMobile).replace(/\D/g, '');
+  if (digits.startsWith('91') && digits.length === 12) {
+    digits = digits.substring(2);
+  }
+  if (digits.startsWith('0') && digits.length > 10) {
+    digits = digits.substring(1);
+  } else if (digits.startsWith('0')) {
+    digits = digits.substring(1);
+  }
+  return digits;
+}
+
+function normalizeLeadType(rawType) {
+  if (!rawType) return 'Cold';
+  const cleaned = String(rawType).trim().toLowerCase();
+  if (cleaned === 'hot' || cleaned === 'top priority' || cleaned === 'urgent' || cleaned === 'p1') return 'Hot';
+  if (cleaned === 'warm' || cleaned === 'high' || cleaned === 'medium' || cleaned === 'p2') return 'Warm';
+  if (cleaned === 'won') return 'Won';
+  if (cleaned === 'lost') return 'Lost';
+  if (cleaned === 'cold' || cleaned === 'low' || cleaned === 'p3') return 'Cold';
+  const exact = ALLOWED_LEAD_TYPES.find(t => t.toLowerCase() === cleaned);
+  return exact || 'Cold';
+}
+
+function trimOptional(val, maxLen) {
+  if (val === undefined || val === null) return '';
+  return String(val).trim().substring(0, maxLen);
+}
+
+function normalizeTags(rawTags) {
+  const arr = Array.isArray(rawTags)
+    ? rawTags
+    : (typeof rawTags === 'string' ? rawTags.split(',') : []);
+  const seen = new Set();
+  const out = [];
+  for (const tag of arr) {
+    const clean = trimOptional(tag, 40);
+    if (clean && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
+      out.push(clean);
+      if (out.length >= 10) break;
+    }
+  }
+  return out;
+}
+
+function buildBulkLeadDocument(lead, reqUser) {
+  if (!lead || !lead.name || !lead.mobile) return null;
+  const cleanMobile = normalizeMobileNumber(lead.mobile);
+  if (cleanMobile.length < 5) return null;
+
+  const blindIndex = generateBlindIndex(cleanMobile);
+  const s = lead.socials && typeof lead.socials === 'object' ? lead.socials : {};
+
+  const rawEmails = trimOptional(s.emails ?? lead.emails ?? lead.email, 500);
+  const encryptedEmails = rawEmails && !rawEmails.includes(':') ? encryptPII(rawEmails) : rawEmails;
+
+  const role = reqUser?.role || 'tech';
+  const department = role === 'admin' ? trimOptional(lead.department, 50) || 'tech' : role;
+  const isOldData =
+    role === 'oldata'
+      ? true
+      : (role === 'admin' && lead.isOldData !== undefined ? Boolean(lead.isOldData) : false);
+
+  return {
+    name: trimOptional(lead.name, 100),
+    ownerName: trimOptional(lead.ownerName, 100),
+    mobile: cleanMobile,
+    mobileBlindIndex: blindIndex,
+    source: trimOptional(lead.source, 60) || 'Website',
+    leadOrigin: trimOptional(lead.leadOrigin, 100),
+    department,
+    isOldData,
+    type: normalizeLeadType(lead.type),
+    status: trimOptional(lead.status, 100) || 'Pending',
+    businessType: trimOptional(lead.businessType, 100),
+    city: trimOptional(lead.city, 100),
+    address: trimOptional(lead.address, 300),
+    mapsUrl: trimOptional(lead.mapsUrl, 500),
+    website: trimOptional(lead.website, 300),
+    tags: normalizeTags(lead.tags),
+    socials: {
+      instagram: trimOptional(s.instagram ?? lead.instagram, 300),
+      facebook: trimOptional(s.facebook ?? lead.facebook, 300),
+      youtube: trimOptional(s.youtube ?? lead.youtube, 300),
+      linkedin: trimOptional(s.linkedin ?? lead.linkedin, 300),
+      instagramFollowers: trimOptional(s.instagramFollowers ?? lead.instagramFollowers, 50),
+      facebookFollowers: trimOptional(s.facebookFollowers ?? lead.facebookFollowers, 50),
+      youtubeSubscribers: trimOptional(s.youtubeSubscribers ?? lead.youtubeSubscribers, 50),
+      rating: trimOptional(s.rating ?? lead.rating, 20),
+      reviews: trimOptional(s.reviews ?? lead.reviews, 20),
+      summary: trimOptional(s.summary ?? lead.summary, 1000),
+      whatsappMessage: trimOptional(s.whatsappMessage ?? lead.whatsappMessage, 1000),
+      hours: trimOptional(s.hours ?? lead.hours, 200),
+      emails: encryptedEmails,
+    },
+  };
+}
+
 /**
  * Create a new lead
  * Validates payload with Zod, calculates blind index, encrypts PII at rest.
@@ -161,13 +264,7 @@ router.post('/', async (req, res) => {
 
   try {
     // Clean and normalize mobile number
-    let mobileClean = validData.mobile.replace(/\D/g, '');
-    if (mobileClean.startsWith('91') && mobileClean.length === 12) {
-      mobileClean = mobileClean.substring(2);
-    }
-    if (mobileClean.startsWith('0')) {
-      mobileClean = mobileClean.substring(1);
-    }
+    const mobileClean = normalizeMobileNumber(validData.mobile);
 
     // Check duplicates securely using the deterministic Blind Index (fast index-only existence check)
     const mobileBlindIndex = generateBlindIndex(mobileClean);
@@ -253,9 +350,7 @@ router.patch('/:id', async (req, res) => {
 
     // If mobile number is being updated, verify uniqueness via Blind Index
     if (updates.mobile) {
-      let mobileClean = updates.mobile.replace(/\D/g, '');
-      if (mobileClean.startsWith('91') && mobileClean.length === 12) mobileClean = mobileClean.substring(2);
-      if (mobileClean.startsWith('0')) mobileClean = mobileClean.substring(1);
+      const mobileClean = normalizeMobileNumber(updates.mobile);
 
       if (mobileClean) {
         const blindIndex = generateBlindIndex(mobileClean);
@@ -371,54 +466,36 @@ router.post('/bulk-import', async (req, res) => {
       return res.status(400).json({ message: 'Bulk import exceeds maximum allowed threshold of 1000 rows.' });
     }
 
-    const validLeads = leads.filter(l => l.name && l.mobile);
     const incomingBlindIndexes = [];
     const sanitizedIncoming = [];
 
-    for (const lead of validLeads) {
-      let cleanMobile = lead.mobile.toString().replace(/\D/g, '');
-      if (cleanMobile.startsWith('91') && cleanMobile.length === 12) cleanMobile = cleanMobile.substring(2);
-      if (cleanMobile.startsWith('0')) cleanMobile = cleanMobile.substring(1);
-      cleanMobile = cleanMobile || '0000000000';
+    for (const lead of leads) {
+      const doc = buildBulkLeadDocument(lead, req.user);
+      if (!doc) continue;
+      incomingBlindIndexes.push(doc.mobileBlindIndex);
+      sanitizedIncoming.push(doc);
+    }
 
-      const blindIndex = generateBlindIndex(cleanMobile);
-      incomingBlindIndexes.push(blindIndex);
-
-      sanitizedIncoming.push({
-        name: String(lead.name).substring(0, 100),
-        mobile: cleanMobile,
-        mobileBlindIndex: blindIndex,
-        source: lead.source ? String(lead.source).substring(0, 60) : 'Website',
-        leadOrigin: lead.leadOrigin ? String(lead.leadOrigin).substring(0, 100) : '',
-        department: req.user?.role === 'admin' ? lead.department || 'tech' : req.user.role || 'tech',
-        type: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(lead.type) ? lead.type : 'Cold',
-        status: lead.status ? String(lead.status).substring(0, 60) : 'Pending',
-        businessType: lead.businessType ? String(lead.businessType).substring(0, 100) : '',
-        city: lead.city ? String(lead.city).substring(0, 100) : '',
-        address: lead.address ? String(lead.address).substring(0, 300) : '',
-        mapsUrl: lead.mapsUrl ? String(lead.mapsUrl).substring(0, 500) : '',
-        website: lead.website ? String(lead.website).substring(0, 300) : '',
-        socials: {
-          rating: lead.rating ? String(lead.rating).substring(0, 20) : '',
-          reviews: lead.reviews ? String(lead.reviews).substring(0, 20) : '',
-          emails: lead.emails ? String(lead.emails).substring(0, 500) : (lead.email ? String(lead.email).substring(0, 500) : ''),
-        }
-      });
+    if (sanitizedIncoming.length === 0) {
+      return res.json({ imported: 0, skipped: leads.length, duplicates: 0 });
     }
 
     // Find existing leads using the blind index
-    const existingLeads = await Lead.find({ mobileBlindIndex: { $in: incomingBlindIndexes } }).select('mobileBlindIndex');
+    const existingLeads = await Lead.find({ mobileBlindIndex: { $in: incomingBlindIndexes } }).select('mobileBlindIndex').lean();
     const existingSet = new Set(existingLeads.map(l => l.mobileBlindIndex));
 
     const toInsert = [];
     const seenBatch = new Set();
+    let duplicateCount = 0;
 
     for (const item of sanitizedIncoming) {
       if (!existingSet.has(item.mobileBlindIndex) && !seenBatch.has(item.mobileBlindIndex)) {
         seenBatch.add(item.mobileBlindIndex);
-        // Encrypt mobile before saving
+        // Encrypt mobile before saving (insertMany bypasses Mongoose pre('save') hooks)
         item.mobile = encryptPII(item.mobile);
         toInsert.push(item);
+      } else {
+        duplicateCount++;
       }
     }
 
@@ -433,12 +510,18 @@ router.post('/bulk-import', async (req, res) => {
       req,
       user: req.user,
       status: 'SUCCESS',
-      details: { attemptedCount: leads.length, importedCount, skippedCount: leads.length - importedCount },
+      details: {
+        attemptedCount: leads.length,
+        importedCount,
+        skippedCount: leads.length - importedCount,
+        duplicateCount,
+      },
     });
 
     res.json({
       imported: importedCount,
       skipped: leads.length - importedCount,
+      duplicates: duplicateCount,
     });
   } catch (err) {
     console.error('[LEAD-BULK-IMPORT] Error:', err.message);

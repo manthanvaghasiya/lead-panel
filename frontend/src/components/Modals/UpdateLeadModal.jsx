@@ -28,6 +28,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
       rating: lead?.socials?.rating || '',
       reviews: lead?.socials?.reviews || '',
       summary: lead?.socials?.summary || '',
+      whatsappMessage: lead?.socials?.whatsappMessage || '',
       hours: lead?.socials?.hours || '',
       emails: lead?.socials?.emails || '',
       phones: lead?.socials?.phones || '',
@@ -73,6 +74,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
           rating: lead.socials?.rating || '',
           reviews: lead.socials?.reviews || '',
           summary: lead.socials?.summary || '',
+          whatsappMessage: lead.socials?.whatsappMessage || '',
           hours: lead.socials?.hours || '',
           emails: lead.socials?.emails || '',
           phones: lead.socials?.phones || '',
@@ -489,6 +491,16 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
                     value={formData.socials.youtube} 
                     onChange={e => setFormData({...formData, socials: {...formData.socials, youtube: e.target.value}})} 
                     placeholder="URL or channel" 
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Personalized WhatsApp Pitch</label>
+                  <textarea
+                    rows={3}
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none"
+                    value={formData.socials.whatsappMessage}
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, whatsappMessage: e.target.value}})}
+                    placeholder="Pre-filled WhatsApp outreach message for this lead"
                   />
                 </div>
               </div>
