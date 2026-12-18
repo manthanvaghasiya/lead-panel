@@ -12,12 +12,24 @@
  */
 
 const User = require('../models/User');
+const Settings = require('../models/Settings');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const { loginSchema, mfaVerifySchema } = require('../validators/schemas');
+const { loginSchema, mfaVerifySchema, pinLoginSchema } = require('../validators/schemas');
 const { logAudit } = require('../services/auditLogger');
 const { JWT_SECRET } = require('../middleware/authMiddleware');
+
+const ROLE_EMAIL_MAP = {
+  admin: 'admin@webiox.tech',
+  tech: 'tech@webiox.tech',
+  marketing: 'marketing@webiox.tech',
+  oldata: 'oldata@webiox.tech',
+  linkedin: 'linkedin@webiox.tech',
+  google: 'google@webiox.tech',
+};
+
+const DEFAULT_ACCESS_PIN = process.env.DEFAULT_ACCESS_PIN || '364275';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_TIME_MS = 15 * 60 * 1000; // 15 Minute Lockout
@@ -380,8 +392,94 @@ const getMe = async (req, res) => {
   }
 };
 
+/**
+ * Passwordless 6-Digit PIN + Department Quick Access Login Handler
+ */
+const pinLogin = async (req, res) => {
+  const validation = pinLoginSchema.safeParse(req.body);
+  if (!validation.success) {
+    return res.status(400).json({
+      success: false,
+      message: validation.error.errors.map(e => e.message).join(', '),
+    });
+  }
+
+  const { role, pin } = validation.data;
+  const targetEmail = ROLE_EMAIL_MAP[role];
+  if (!targetEmail) {
+    return res.status(400).json({ success: false, message: 'Invalid department selected.' });
+  }
+
+  try {
+    // 1. Load or lazily initialize hashed 6-digit Access PIN in Settings
+    let settings = await Settings.findOne().select('+accessPinHash');
+    if (!settings) {
+      const hashedPin = await bcrypt.hash(DEFAULT_ACCESS_PIN, 10);
+      settings = await Settings.create({ geminiApiKeys: [], accessPinHash: hashedPin });
+    } else if (!settings.accessPinHash) {
+      settings.accessPinHash = await bcrypt.hash(DEFAULT_ACCESS_PIN, 10);
+      await settings.save();
+    }
+
+    // 2. Verify 6-digit Access PIN
+    const pinMatch = await bcrypt.compare(pin, settings.accessPinHash);
+    if (!pinMatch) {
+      logAudit({
+        action: 'AUTH_LOGIN_FAILED',
+        req,
+        status: 'FAILURE',
+        details: { attemptedRole: role, reason: 'Invalid 6-digit access PIN' },
+      });
+      return res.status(401).json({ success: false, message: 'Invalid 6-digit Access PIN. Please try again.' });
+    }
+
+    // 3. Look up department user (lazily seed default users only if missing)
+    let user = await User.findOne({ email: targetEmail });
+    if (!user) {
+      await setupDefaultUser();
+      user = await User.findOne({ email: targetEmail });
+    }
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Department user account not found.' });
+    }
+
+    // 4. Update active timestamp without redundant bcrypt work
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { failedLoginAttempts: 0, lockUntil: null, lastActive: new Date() } }
+    );
+
+    const token = generateSessionToken(user);
+    setSessionCookie(res, token);
+
+    logAudit({
+      action: 'AUTH_LOGIN_SUCCESS',
+      req,
+      user,
+      status: 'SUCCESS',
+      details: { method: '6_DIGIT_PIN', departmentRole: role },
+    });
+
+    return res.json({
+      success: true,
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isMfaEnabled: false,
+      },
+    });
+  } catch (error) {
+    console.error('[AUTH-PIN] Login Exception:', error);
+    return res.status(500).json({ success: false, message: 'Authentication service encountered an internal error.' });
+  }
+};
+
 module.exports = {
   login,
+  pinLogin,
   verifyMfa,
   refreshToken,
   logout,

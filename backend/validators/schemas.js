@@ -53,6 +53,18 @@ const mfaVerifySchema = z.object({
 }).strict();
 
 /**
+ * 6-Digit Department PIN Login Schema
+ */
+const pinLoginSchema = z.object({
+  role: z.enum(['admin', 'tech', 'marketing', 'oldata', 'linkedin', 'google']),
+  pin: z
+    .string()
+    .trim()
+    .length(6, 'Access PIN must be exactly 6 digits')
+    .regex(/^\d{6}$/, 'Access PIN must contain only 6 digits'),
+}).strict();
+
+/**
  * Date preprocessor: accepts full ISO datetime, date-only YYYY-MM-DD, Date objects,
  * or empty strings/nulls converting them safely to a Date instance or null.
  */
@@ -228,6 +240,7 @@ function sanitizeOutput(data) {
 module.exports = {
   loginSchema,
   mfaVerifySchema,
+  pinLoginSchema,
   leadInputSchema,
   callLogSchema,
   sanitizeNoSQL,

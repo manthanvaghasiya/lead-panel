@@ -52,6 +52,19 @@ export const AuthProvider = ({ children }) => {
     return null;
   };
 
+  const loginWithPin = async (role, pin) => {
+    clearApiCaches();
+    const res = await apiClient.post('/auth/pin-login', { role, pin });
+    if (res.data.success) {
+      setToken(res.data.token);
+      setUser(res.data.user);
+      localStorage.setItem('token', res.data.token);
+      localStorage.setItem('user', JSON.stringify(res.data.user));
+      return res.data.user;
+    }
+    return null;
+  };
+
   const logout = () => {
     clearApiCaches();
     setUser(null);
@@ -61,7 +74,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, loginWithPin, logout }}>
       {children}
     </AuthContext.Provider>
   );

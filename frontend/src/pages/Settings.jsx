@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { getSettings, updateSettings } from '../api/apiClient';
-import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle } from 'lucide-react';
+import { AuthContext } from '../context/AuthContext';
+import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound } from 'lucide-react';
 
 function Settings() {
+  const { user } = useContext(AuthContext);
   const [keys, setKeys] = useState(['']);
+  const [newAccessPin, setNewAccessPin] = useState('');
+  const [hasAccessPin, setHasAccessPin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -21,6 +25,7 @@ function Settings() {
       } else {
         setKeys(['']);
       }
+      setHasAccessPin(Boolean(data?.hasAccessPin));
     } catch (err) {
       console.error('Failed to fetch settings:', err);
       setMessage({ type: 'error', text: 'Failed to load settings.' });
@@ -30,17 +35,31 @@ function Settings() {
   };
 
   const handleSave = async () => {
+    const trimmedPin = newAccessPin.trim();
+    if (trimmedPin && !/^\d{6}$/.test(trimmedPin)) {
+      setMessage({ type: 'error', text: 'Access PIN must be exactly 6 digits.' });
+      return;
+    }
+
     try {
       setSaving(true);
       setMessage('');
       // Filter out empty keys
       const validKeys = keys.filter(k => k.trim().length > 0);
-      await updateSettings({ geminiApiKeys: validKeys });
+      const payload = { geminiApiKeys: validKeys };
+      if (trimmedPin) {
+        payload.newAccessPin = trimmedPin;
+      }
+      const { data } = await updateSettings(payload);
       setKeys(validKeys.length > 0 ? validKeys : ['']);
-      setMessage({ type: 'success', text: 'Settings saved successfully.' });
+      if (trimmedPin) {
+        setNewAccessPin('');
+        setHasAccessPin(Boolean(data?.hasAccessPin ?? true));
+      }
+      setMessage({ type: 'success', text: trimmedPin ? 'Settings and 6-digit Access PIN saved successfully.' : 'Settings saved successfully.' });
     } catch (err) {
       console.error('Failed to save settings:', err);
-      setMessage({ type: 'error', text: 'Failed to save settings.' });
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to save settings.' });
     } finally {
       setSaving(false);
     }
@@ -126,6 +145,32 @@ function Settings() {
             </button>
           </div>
         </div>
+
+        {user?.role === 'admin' && (
+          <div className="p-6 border-t border-slate-100 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                <KeyRound size={15} className="text-indigo-600" />
+                6-Digit Login Access PIN
+              </label>
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {hasAccessPin ? 'Active PIN Configured' : 'Default PIN Active'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">
+              Change the 6-digit PIN required on the Quick Department Access login screen. Leave blank to keep the existing PIN.
+            </p>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={newAccessPin}
+              onChange={(e) => setNewAccessPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Enter new 6-digit PIN"
+              className="w-full sm:w-72 text-sm font-bold tracking-[0.3em] bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-slate-800 placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-normal font-mono"
+            />
+          </div>
+        )}
 
         <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
           <div>

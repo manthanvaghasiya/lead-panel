@@ -7,7 +7,8 @@ const settingsSchema = new mongoose.Schema({
     exhaustedUntil: { type: Date, default: null },
     isInvalid: { type: Boolean, default: false },
     lastUsed: { type: Date, default: null }
-  }]
+  }],
+  accessPinHash: { type: String, select: false, default: '' }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Settings', settingsSchema);
