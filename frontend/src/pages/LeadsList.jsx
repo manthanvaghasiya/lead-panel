@@ -1,7 +1,7 @@
 import { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { getLeads, createLead, updateLead, bulkActionLeads, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
+import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
@@ -9,19 +9,64 @@ import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
-import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, Calendar, Star, MapPin, Globe } from 'lucide-react';
-import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube } from 'react-icons/fa';
+import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe } from 'lucide-react';
+import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube, FaFacebook, FaLinkedin } from 'react-icons/fa';
+
+const toExternalUrl = (raw, platform = '') => {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || /^(none|na|n\/a|-|—)$/i.test(trimmed)) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (platform === 'instagram' && trimmed.startsWith('@')) {
+    return `https://www.instagram.com/${trimmed.slice(1).replace(/^\/+/, '')}`;
+  }
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  if (platform === 'instagram' && !trimmed.includes(' ')) {
+    return `https://www.instagram.com/${trimmed.replace(/^\/+/, '')}`;
+  }
+  return '';
+};
+
+const findPlatformLink = (platforms, keyword) => {
+  if (!Array.isArray(platforms)) return '';
+  const match = platforms.find((p) => String(p?.platform || '').toLowerCase().includes(keyword));
+  return match?.url || '';
+};
 
 const getLeadSocialSnapshot = (lead) => {
-  const firstPlatform = Array.isArray(lead?.socials?.platforms) ? lead.socials.platforms[0] : null;
+  const platforms = Array.isArray(lead?.socials?.platforms) ? lead.socials.platforms : [];
+  const firstPlatform = platforms[0] || null;
   const rawRating = lead?.socials?.rating || firstPlatform?.rating || '';
   const rating = rawRating ? String(rawRating).replace(/(\/.*|out of.*)/gi, '').trim() : '';
   const reviews = lead?.socials?.reviews || firstPlatform?.reviews || '';
-  const instagram = typeof lead?.socials?.instagram === 'string' ? lead.socials.instagram.trim() : '';
+
+  const instagramUrl = toExternalUrl(lead?.socials?.instagram || findPlatformLink(platforms, 'instagram'), 'instagram');
   const rawIgFollowers = lead?.socials?.instagramFollowers ? String(lead.socials.instagramFollowers).trim() : '';
   const instagramFollowers = /unverified|ig blocked|ig link/i.test(rawIgFollowers) ? '' : rawIgFollowers;
+
+  const facebookUrl = toExternalUrl(lead?.socials?.facebook || findPlatformLink(platforms, 'facebook'));
+  const facebookFollowers = lead?.socials?.facebookFollowers ? String(lead.socials.facebookFollowers).trim() : '';
+  const youtubeUrl = toExternalUrl(lead?.socials?.youtube || findPlatformLink(platforms, 'youtube'));
   const youtubeSubscribers = lead?.socials?.youtubeSubscribers ? String(lead.socials.youtubeSubscribers).trim() : '';
-  return { rating, reviews, instagram, instagramFollowers, youtubeSubscribers };
+  const linkedinUrl = toExternalUrl(lead?.socials?.linkedin || findPlatformLink(platforms, 'linkedin'));
+  const mapsUrl = toExternalUrl(lead?.mapsUrl);
+  const websiteUrl = toExternalUrl(lead?.website);
+
+  return {
+    rating,
+    reviews,
+    instagramUrl,
+    instagramFollowers,
+    facebookUrl,
+    facebookFollowers,
+    youtubeUrl,
+    youtubeSubscribers,
+    linkedinUrl,
+    mapsUrl,
+    websiteUrl,
+  };
 };
 
 const prefetchLeadDetail = () => {
@@ -63,8 +108,6 @@ function LeadsList() {
   const [contactActionType, setContactActionType] = useState(null);
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
   const [quickTab, setQuickTab] = useState('all'); // 'all' | 'new' | 'hot' | 'today' | 'top_rated'
-  const [selectedIds, setSelectedIds] = useState(() => new Set());
-  const [bulkBusy, setBulkBusy] = useState(false);
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
 
@@ -140,48 +183,6 @@ function LeadsList() {
     } catch (err) {
       console.error('Inline update failed:', err);
       fetchLeads();
-    }
-  };
-
-  const toggleSelectId = (leadId) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(leadId)) next.delete(leadId);
-      else next.add(leadId);
-      return next;
-    });
-  };
-
-  const toggleSelectAllVisible = () => {
-    const visibleIds = visibleLeads.map(getLeadId).filter(Boolean);
-    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allSelected) {
-        visibleIds.forEach((id) => next.delete(id));
-      } else {
-        visibleIds.forEach((id) => next.add(id));
-      }
-      return next;
-    });
-  };
-
-  const runBulkAction = async (action, value) => {
-    const ids = Array.from(selectedIds);
-    if (ids.length === 0) return;
-    if (action === 'delete' && !window.confirm(`Permanently delete ${ids.length} selected leads?`)) {
-      return;
-    }
-    setBulkBusy(true);
-    try {
-      await bulkActionLeads({ ids, action, value });
-      setSelectedIds(new Set());
-      await fetchLeads();
-    } catch (err) {
-      console.error('Bulk action error:', err);
-      alert(err.response?.data?.message || 'Bulk action failed.');
-    } finally {
-      setBulkBusy(false);
     }
   };
 
@@ -494,129 +495,51 @@ function LeadsList() {
         ))}
       </div>
 
-      {/* Bulk Action Toolbar */}
-      {selectedIds.size > 0 && (
-        <div className="mb-3 bg-indigo-900 text-white rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
-          <div className="flex items-center gap-2 text-xs font-bold">
-            <span className="px-2 py-0.5 bg-indigo-500 rounded-md">{selectedIds.size} selected</span>
-            <button
-              type="button"
-              onClick={() => setSelectedIds(new Set())}
-              className="text-indigo-200 hover:text-white underline font-medium"
-            >
-              Clear
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              disabled={bulkBusy}
-              defaultValue=""
-              onChange={(e) => {
-                if (e.target.value) {
-                  runBulkAction('status', e.target.value);
-                  e.target.value = '';
-                }
-              }}
-              className="bg-slate-800 border border-indigo-400/40 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none"
-            >
-              <option value="">Set Status...</option>
-              <option value="New">New</option>
-              <option value="Pending">Pending</option>
-              <option value="In Process">In Process</option>
-              <option value="Send Detail">Send Detail</option>
-              <option value="Follow-up Letter">Follow-up Letter</option>
-              <option value="Contacted">Contacted</option>
-              <option value="Won">Won</option>
-              <option value="Lost">Lost</option>
-            </select>
-
-            <select
-              disabled={bulkBusy}
-              defaultValue=""
-              onChange={(e) => {
-                if (e.target.value) {
-                  runBulkAction('type', e.target.value);
-                  e.target.value = '';
-                }
-              }}
-              className="bg-slate-800 border border-indigo-400/40 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none"
-            >
-              <option value="">Set Type...</option>
-              <option value="Hot">🔥 Hot</option>
-              <option value="Warm">☀️ Warm</option>
-              <option value="Cold">❄️ Cold</option>
-            </select>
-
-            <button
-              type="button"
-              disabled={bulkBusy}
-              onClick={() => runBulkAction('archive')}
-              className="px-2.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 rounded-lg text-xs font-bold transition-colors"
-            >
-              Move to Old Data
-            </button>
-
-            <button
-              type="button"
-              disabled={bulkBusy}
-              onClick={() => runBulkAction('delete')}
-              className="px-2.5 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 rounded-lg text-xs font-bold transition-colors"
-            >
-              Delete
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Leads Table (Desktop) */}
       <div className="hidden md:flex flex-1 flex-col -mx-4 sm:mx-0 overflow-hidden">
         <div id="leads-desktop-scroll" className="overflow-y-auto overflow-x-auto flex-1 bg-white sm:rounded-xl sm:border sm:border-slate-200 shadow-sm">
-          <table className="w-full text-left border-collapse table-fixed min-w-[1140px]">
+          <table className="w-full text-left border-collapse table-fixed min-w-[1080px]">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-border bg-slate-50 text-xs uppercase tracking-wider text-slate-500 shadow-sm">
-                <th className="px-3 py-4 w-[40px]">
-                  <input
-                    type="checkbox"
-                    checked={visibleLeads.length > 0 && visibleLeads.every((l) => selectedIds.has(getLeadId(l)))}
-                    onChange={toggleSelectAllVisible}
-                    className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
-                    title="Select all visible leads"
-                  />
-                </th>
-                <th className="px-3 py-4 font-semibold w-[21%]">Lead Profile</th>
+                <th className="px-4 py-4 font-semibold w-[22%]">Lead Profile</th>
                 <th className="px-3 py-4 font-semibold w-[13%]">Contact Info</th>
                 <th className="px-3 py-4 font-semibold w-[13%]">Rating & IG</th>
                 <th className="px-2 py-4 font-semibold w-[8%]">Type</th>
                 <th className="px-2 py-4 font-semibold w-[14%]">Status</th>
-                <th className="px-3 py-4 font-semibold w-[18%]">Latest Activity</th>
+                <th className="px-3 py-4 font-semibold w-[17%]">Latest Activity</th>
                 <th className="px-3 py-4 font-semibold w-[13%] text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="p-12 text-center text-slate-500 font-medium">Loading leads...</td>
+                  <td colSpan="7" className="p-12 text-center text-slate-500 font-medium">Loading leads...</td>
                 </tr>
               ) : filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
+                  <td colSpan="7" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
                 </tr>
               ) : (
                 visibleLeads.map((lead) => {
                   const leadId = getLeadId(lead);
-                  const { rating, reviews, instagram, instagramFollowers, youtubeSubscribers } = getLeadSocialSnapshot(lead);
-                  const isChecked = selectedIds.has(leadId);
+                  const {
+                    rating,
+                    reviews,
+                    instagramUrl,
+                    instagramFollowers,
+                    facebookUrl,
+                    facebookFollowers,
+                    youtubeUrl,
+                    youtubeSubscribers,
+                    linkedinUrl,
+                    mapsUrl,
+                    websiteUrl,
+                  } = getLeadSocialSnapshot(lead);
+                  const hasAnySocialOrWeb = Boolean(
+                    rating || reviews || instagramFollowers || instagramUrl || facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl
+                  );
                   return (
-                    <tr key={leadId || lead._id} className={`hover:bg-slate-50/80 transition-all duration-200 group ${isChecked ? 'bg-indigo-50/40' : ''}`}>
-                      {/* Checkbox */}
-                      <td className="px-3 py-3 align-top pt-4">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => toggleSelectId(leadId)}
-                          className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
-                        />
-                      </td>
+                    <tr key={leadId || lead._id} className="hover:bg-slate-50/80 transition-all duration-200 group">
                       {/* 1. Lead Profile */}
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-3">
@@ -683,43 +606,128 @@ function LeadsList() {
                       </div>
                     </td>
 
-                    {/* 3. Rating & Instagram Followers */}
+                    {/* 3. Rating, IG Followers & Direct Social Links */}
                     <td className="px-3 py-3">
                       <div className="flex flex-col items-start gap-1.5 min-w-0">
                         {(rating || reviews) && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 max-w-full">
-                            <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
-                            <span>{rating || '-'}</span>
-                            {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
-                          </span>
-                        )}
-                        {(instagramFollowers || instagram) && (
-                          instagram.startsWith('http') ? (
+                          mapsUrl ? (
                             <a
-                              href={instagram}
+                              href={mapsUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              title={instagram}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors max-w-full truncate"
+                              title="Open Google Maps Listing"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors max-w-full"
                             >
-                              <FaInstagram size={11} className="shrink-0 text-fuchsia-600" />
-                              <span className="truncate">{instagramFollowers ? `${instagramFollowers} IG` : 'Instagram'}</span>
+                              <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
+                              <span>{rating || '-'}</span>
+                              {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
                             </a>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 max-w-full truncate">
-                              <FaInstagram size={11} className="shrink-0 text-fuchsia-600" />
-                              <span className="truncate">{instagramFollowers ? `${instagramFollowers} IG` : instagram}</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 max-w-full">
+                              <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
+                              <span>{rating || '-'}</span>
+                              {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
                             </span>
                           )
                         )}
-                        {youtubeSubscribers && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-red-50 text-red-700 border border-red-200 max-w-full truncate">
-                            <FaYoutube size={11} className="shrink-0 text-red-600" />
-                            <span>{youtubeSubscribers} YT</span>
-                          </span>
+
+                        {(instagramFollowers || instagramUrl) && (
+                          instagramUrl ? (
+                            <a
+                              href={instagramUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={instagramUrl}
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors max-w-full truncate"
+                            >
+                              <FaInstagram size={12} className="shrink-0 text-fuchsia-600" />
+                              {instagramFollowers ? <span className="truncate">{instagramFollowers}</span> : <span className="truncate">Instagram</span>}
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 max-w-full truncate">
+                              <FaInstagram size={12} className="shrink-0 text-fuchsia-600" />
+                              <span className="truncate">{instagramFollowers}</span>
+                            </span>
+                          )
                         )}
-                        {!rating && !reviews && !instagramFollowers && !instagram && !youtubeSubscribers && (
+
+                        {(facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl) && (
+                          <div className="flex items-center flex-wrap gap-1">
+                            {facebookUrl && (
+                              <a
+                                href={facebookUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={facebookFollowers ? `Facebook (${facebookFollowers})` : facebookUrl}
+                                className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition-colors text-[10px] font-bold"
+                              >
+                                <FaFacebook size={12} />
+                                {facebookFollowers && <span>{facebookFollowers}</span>}
+                              </a>
+                            )}
+                            {(youtubeUrl || youtubeSubscribers) && (
+                              youtubeUrl ? (
+                                <a
+                                  href={youtubeUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title={youtubeSubscribers ? `YouTube (${youtubeSubscribers})` : youtubeUrl}
+                                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors text-[10px] font-bold"
+                                >
+                                  <FaYoutube size={12} />
+                                  {youtubeSubscribers && <span>{youtubeSubscribers}</span>}
+                                </a>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-red-50 text-red-600 border border-red-200 text-[10px] font-bold">
+                                  <FaYoutube size={12} />
+                                  <span>{youtubeSubscribers}</span>
+                                </span>
+                              )
+                            )}
+                            {linkedinUrl && (
+                              <a
+                                href={linkedinUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={linkedinUrl}
+                                className="inline-flex items-center p-1 rounded bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition-colors"
+                              >
+                                <FaLinkedin size={12} />
+                              </a>
+                            )}
+                            {mapsUrl && (
+                              <a
+                                href={mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Open Google Maps"
+                                className="inline-flex items-center p-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                              >
+                                <MapPin size={12} />
+                              </a>
+                            )}
+                            {websiteUrl && (
+                              <a
+                                href={websiteUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={websiteUrl}
+                                className="inline-flex items-center p-1 rounded bg-cyan-50 text-cyan-700 border border-cyan-200 hover:bg-cyan-100 transition-colors"
+                              >
+                                <Globe size={12} />
+                              </a>
+                            )}
+                          </div>
+                        )}
+
+                        {!hasAnySocialOrWeb && (
                           <span className="text-xs text-slate-300 font-medium">—</span>
                         )}
                       </div>
@@ -799,6 +807,17 @@ function LeadsList() {
                     <td className="px-3 py-3 text-right">
                       <div className="flex items-center justify-end gap-1 flex-wrap">
                         <button 
+                          onClick={(e) => {
+                            e.preventDefault();
+                            const query = encodeURIComponent(`${lead.name} ${lead.city || ''} ${lead.mobile || ''}`.trim());
+                            window.open(`https://www.google.com/search?q=${query}`, '_blank', 'noopener,noreferrer');
+                          }}
+                          className="p-1.5 bg-cyan-50 text-cyan-600 rounded-md hover:bg-cyan-100 transition-colors border border-cyan-200 shadow-sm"
+                          title="Google Search"
+                        >
+                          <Search size={13} />
+                        </button>
+                        <button 
                           onClick={(e) => handleContactClick(e, lead, 'call')}
                           className="p-1.5 bg-blue-50 text-blue-600 rounded-md hover:bg-blue-100 transition-colors border border-blue-200 shadow-sm"
                           title="Call"
@@ -819,28 +838,6 @@ function LeadsList() {
                         >
                           <MessageSquarePlus size={14} />
                         </button>
-                        {lead.mapsUrl && (
-                          <a
-                            href={lead.mapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 bg-amber-50 text-amber-600 rounded-md hover:bg-amber-100 transition-colors border border-amber-200 shadow-sm"
-                            title="Open Google Maps"
-                          >
-                            <MapPin size={13} />
-                          </a>
-                        )}
-                        {lead.website && (
-                          <a
-                            href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 bg-cyan-50 text-cyan-600 rounded-md hover:bg-cyan-100 transition-colors border border-cyan-200 shadow-sm"
-                            title={lead.website}
-                          >
-                            <Globe size={13} />
-                          </a>
-                        )}
                         <Link 
                           to={`/leads/${leadId}`}
                           onMouseEnter={prefetchLeadDetail}
@@ -852,7 +849,7 @@ function LeadsList() {
                         </Link>
                         <button 
                           onClick={() => handleDeleteLead(lead._id)}
-                          className="p-1.5 bg-red-50 text-red-600 rounded-md hover:bg-red-100 transition-colors border border-red-200 shadow-sm opacity-60 hover:opacity-100"
+                          className="p-1.5 bg-red-50 text-red-600 rounded-md hover:bg-red-100 transition-colors border border-red-200 shadow-sm opacity-75 hover:opacity-100"
                           title="Delete Lead"
                         >
                           <Trash2 size={13} />
@@ -896,7 +893,21 @@ function LeadsList() {
         ) : (
           visibleLeads.map((lead) => {
             const leadId = getLeadId(lead);
-            const { rating, reviews, instagram, instagramFollowers, youtubeSubscribers } = getLeadSocialSnapshot(lead);
+            const {
+              rating,
+              reviews,
+              instagramUrl,
+              instagramFollowers,
+              facebookUrl,
+              youtubeUrl,
+              youtubeSubscribers,
+              linkedinUrl,
+              mapsUrl,
+              websiteUrl,
+            } = getLeadSocialSnapshot(lead);
+            const hasMobileSocialOrWeb = Boolean(
+              rating || reviews || instagramFollowers || instagramUrl || facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl
+            );
             return (
               <div key={leadId || lead._id} className="bg-white p-4 border border-slate-100 rounded-xl shadow-sm flex flex-col gap-3">
                 <div className="flex justify-between items-start gap-2">
@@ -939,26 +950,80 @@ function LeadsList() {
                     <span className="text-slate-300">•</span>
                     <span className="truncate">{lead.city || 'No City'}</span>
                   </div>
-                  {(rating || reviews || instagramFollowers || instagram || youtubeSubscribers) && (
+                  {hasMobileSocialOrWeb && (
                     <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                       {(rating || reviews) && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
-                          <span>{rating || '-'}</span>
-                          {reviews && <span className="text-amber-600">({reviews})</span>}
-                        </span>
+                        mapsUrl ? (
+                          <a
+                            href={mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                          >
+                            <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
+                            <span>{rating || '-'}</span>
+                            {reviews && <span className="text-amber-600">({reviews})</span>}
+                          </a>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
+                            <span>{rating || '-'}</span>
+                            {reviews && <span className="text-amber-600">({reviews})</span>}
+                          </span>
+                        )
                       )}
-                      {(instagramFollowers || instagram) && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
-                          <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
-                          <span>{instagramFollowers ? `${instagramFollowers} IG` : 'IG'}</span>
-                        </span>
+                      {(instagramFollowers || instagramUrl) && (
+                        instagramUrl ? (
+                          <a
+                            href={instagramUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200"
+                          >
+                            <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
+                            <span>{instagramFollowers || 'Instagram'}</span>
+                          </a>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
+                            <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
+                            <span>{instagramFollowers}</span>
+                          </span>
+                        )
                       )}
-                      {youtubeSubscribers && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
-                          <FaYoutube size={10} className="shrink-0 text-red-600" />
-                          <span>{youtubeSubscribers} YT</span>
-                        </span>
+                      {facebookUrl && (
+                        <a href={facebookUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-blue-50 text-blue-600 border border-blue-200">
+                          <FaFacebook size={10} />
+                        </a>
+                      )}
+                      {(youtubeUrl || youtubeSubscribers) && (
+                        youtubeUrl ? (
+                          <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                            <FaYoutube size={10} className="shrink-0 text-red-600" />
+                            {youtubeSubscribers && <span>{youtubeSubscribers}</span>}
+                          </a>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                            <FaYoutube size={10} className="shrink-0 text-red-600" />
+                            <span>{youtubeSubscribers}</span>
+                          </span>
+                        )
+                      )}
+                      {linkedinUrl && (
+                        <a href={linkedinUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                          <FaLinkedin size={10} />
+                        </a>
+                      )}
+                      {mapsUrl && (
+                        <a href={mapsUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <MapPin size={10} />
+                        </a>
+                      )}
+                      {websiteUrl && (
+                        <a href={websiteUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-cyan-50 text-cyan-700 border border-cyan-200">
+                          <Globe size={10} />
+                        </a>
                       )}
                     </div>
                   )}
