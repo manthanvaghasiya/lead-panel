@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
-import { LayoutDashboard, List, Calendar, FileDown, PieChart, LogOut, Settings as SettingsIcon, Images, LayoutGrid, Zap, Building2, MessageSquare, Upload, Sliders } from 'lucide-react';
+import { LayoutDashboard, List, Calendar, FileDown, PieChart, LogOut, Settings as SettingsIcon, Images, LayoutGrid, Zap, Building2, MessageSquare, Upload, Sliders, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FaLinkedin, FaGoogle } from 'react-icons/fa';
 import UpdatePrompt from './components/PWA/UpdatePrompt';
 import InstallButton from './components/PWA/InstallButton';
@@ -34,12 +34,34 @@ const PageLoader = () => (
 
 function Layout({ children }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('webiox_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [hoveredNav, setHoveredNav] = useState(null);
   const location = useLocation();
   const { user, logout } = useContext(AuthContext);
 
-  // Close mobile menu when route changes
+  const toggleSidebarCollapsed = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('webiox_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      if (!next) setHoveredNav(null);
+      return next;
+    });
+  };
+
+  // Close mobile menu and floating hover tooltip when route changes
   useEffect(() => {
     setIsMobileMenuOpen(false);
+    setHoveredNav(null);
 
     // Scroll to top of main content when route changes
     const mainContent = document.getElementById('main-scroll-container');
@@ -95,13 +117,30 @@ function Layout({ children }) {
         )}
 
         {/* Sidebar */}
-        <div className={`fixed inset-y-0 left-0 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:translate-x-0 w-64 bg-[#0f172a] border-r border-slate-800 flex flex-col shadow-2xl z-50 transition-transform duration-300 ease-in-out`}>
+        <aside className={`fixed inset-y-0 left-0 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:translate-x-0 ${isSidebarCollapsed ? 'w-64 md:w-[76px]' : 'w-64'} bg-[#0f172a] border-r border-slate-800 flex flex-col shadow-2xl z-50 transition-all duration-300 ease-in-out shrink-0`}>
+
+          {/* Desktop Collapse / Expand Toggle Button */}
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden md:flex items-center justify-center absolute -right-3 top-7 w-6 h-6 rounded-full bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white border border-slate-600 shadow-lg z-50 transition-colors"
+          >
+            {isSidebarCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+          </button>
 
           {/* Logo Section */}
-          <div className="h-16 md:h-20 flex items-center justify-between md:justify-start px-6 border-b border-slate-800/80">
-            <div className="flex items-center">
-              <img src="/WEBIOX%20LOGO.png" alt="WEBIOX Logo" className="h-8 md:h-10 mr-3 shrink-0 object-contain drop-shadow-md" />
-              <span className="font-bold text-xl tracking-wider text-white">WEBIOX</span>
+          <div className={`h-16 md:h-20 flex items-center border-b border-slate-800/80 transition-all duration-300 ${isSidebarCollapsed ? 'justify-between px-6 md:justify-center md:px-2' : 'justify-between md:justify-start px-6'}`}>
+            <div className="flex items-center min-w-0">
+              <img
+                src="/WEBIOX%20LOGO.png"
+                alt="WEBIOX Logo"
+                className={`h-8 md:h-10 shrink-0 object-contain drop-shadow-md transition-all ${isSidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'}`}
+              />
+              <span className={`font-bold text-xl tracking-wider text-white whitespace-nowrap ${isSidebarCollapsed ? 'md:hidden' : ''}`}>
+                WEBIOX
+              </span>
             </div>
             <button
               className="md:hidden text-slate-400 hover:text-white"
@@ -112,7 +151,7 @@ function Layout({ children }) {
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 py-6 flex flex-col gap-2 px-3 overflow-y-auto custom-scrollbar">
+          <nav className={`flex-1 py-6 flex flex-col gap-2 overflow-y-auto overflow-x-hidden custom-scrollbar ${isSidebarCollapsed ? 'px-3 md:px-2.5' : 'px-3'}`}>
             {navItems.map((item) => {
               const Icon = item.icon;
               // Exact match for root, startsWith for other routes
@@ -124,7 +163,20 @@ function Layout({ children }) {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`relative flex items-center justify-between px-3 py-3 rounded-xl transition-all duration-300 group overflow-hidden ${isActive
+                  title={isSidebarCollapsed ? item.label : undefined}
+                  onMouseEnter={(e) => {
+                    if (!isSidebarCollapsed) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setHoveredNav({
+                      label: item.label,
+                      badge: item.badge,
+                      top: rect.top + rect.height / 2,
+                    });
+                  }}
+                  onMouseLeave={() => setHoveredNav(null)}
+                  className={`relative flex items-center rounded-xl transition-all duration-300 group overflow-hidden ${
+                    isSidebarCollapsed ? 'justify-between px-3 py-3 md:justify-center md:px-0' : 'justify-between px-3 py-3'
+                  } ${isActive
                     ? item.isNetwork
                       ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30'
                       : item.isGoogle
@@ -148,7 +200,7 @@ function Layout({ children }) {
                     }`} />
                   )}
 
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className={`flex items-center min-w-0 ${isSidebarCollapsed ? 'gap-3 md:gap-0' : 'gap-3'}`}>
                     <div className={`flex items-center justify-center shrink-0 ${
                       isActive 
                         ? item.isNetwork ? 'text-blue-400' : item.isGoogle ? 'text-rose-400' : 'text-primary' 
@@ -157,19 +209,19 @@ function Layout({ children }) {
                       <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
                     </div>
 
-                    <span className={`text-sm transition-all duration-200 ${isActive ? 'font-semibold tracking-wide' : 'font-medium'}`}>
+                    <span className={`text-sm transition-all duration-200 truncate ${isActive ? 'font-semibold tracking-wide' : 'font-medium'} ${isSidebarCollapsed ? 'md:hidden' : ''}`}>
                       {item.label}
                     </span>
                   </div>
 
                   {item.badge && (
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
                       item.isNetwork
                         ? 'bg-blue-500/20 text-blue-300 border border-blue-400/30'
                         : item.isGoogle
                         ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
                         : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25'
-                    }`}>
+                    } ${isSidebarCollapsed ? 'md:hidden' : ''}`}>
                       {item.badge}
                     </span>
                   )}
@@ -183,14 +235,32 @@ function Layout({ children }) {
             })}
           </nav>
 
+          {/* Instant Hover Tooltip when Desktop Sidebar is Collapsed */}
+          {isSidebarCollapsed && hoveredNav && (
+            <div
+              style={{ top: `${hoveredNav.top}px` }}
+              className="hidden md:flex fixed left-[84px] -translate-y-1/2 z-[60] pointer-events-none items-center gap-2 bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xl border border-slate-700 whitespace-nowrap"
+            >
+              <span>{hoveredNav.label}</span>
+              {hoveredNav.badge && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 uppercase">
+                  {hoveredNav.badge}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* User Profile Section */}
-          <div className="p-4 border-t border-slate-800/80 bg-slate-900/50 flex flex-col gap-2">
-            <InstallButton />
-            <div className="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-800 transition-all duration-200 cursor-pointer group">
-              <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center shrink-0 border-2 border-slate-700 group-hover:border-slate-500 transition-colors overflow-hidden">
+          <div className={`border-t border-slate-800/80 bg-slate-900/50 flex flex-col gap-2 ${isSidebarCollapsed ? 'p-4 md:p-2.5' : 'p-4'}`}>
+            <InstallButton collapsed={isSidebarCollapsed} />
+            <div className={`flex items-center rounded-xl hover:bg-slate-800 transition-all duration-200 cursor-pointer group ${isSidebarCollapsed ? 'gap-3 p-2 md:flex-col md:gap-2 md:p-1.5' : 'gap-3 p-2'}`}>
+              <div
+                className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center shrink-0 border-2 border-slate-700 group-hover:border-slate-500 transition-colors overflow-hidden"
+                title={isSidebarCollapsed ? (user?.name || 'User') : undefined}
+              >
                 <img src="/IMG_20251110_151125[1].jpg" alt={user?.name || "Profile"} className="w-full h-full object-cover" />
               </div>
-              <div className="flex-1 min-w-0">
+              <div className={`flex-1 min-w-0 ${isSidebarCollapsed ? 'md:hidden' : ''}`}>
                 <p className="text-sm font-semibold text-slate-200 truncate">{user?.name || (user?.role === 'admin' ? 'Master Admin' : 'User')}</p>
                 <div className="flex items-center gap-1 mt-0.5">
                   <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
@@ -224,12 +294,16 @@ function Layout({ children }) {
                   </span>
                 </div>
               </div>
-              <button onClick={logout} className="flex items-center justify-center w-8 h-8 rounded-lg hover:bg-red-500/10 hover:text-red-400 text-slate-500 transition-colors">
+              <button
+                onClick={logout}
+                title="Logout"
+                className="flex items-center justify-center w-8 h-8 rounded-lg hover:bg-red-500/10 hover:text-red-400 text-slate-500 transition-colors shrink-0"
+              >
                 <LogOut size={18} />
               </button>
             </div>
           </div>
-        </div>
+        </aside>
 
         {/* Main Content */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
@@ -246,7 +320,7 @@ function Layout({ children }) {
             </div>
           </div>
 
-          <main id="main-scroll-container" className="flex-1 overflow-y-auto p-4 md:p-8">
+          <main id="main-scroll-container" className={`flex-1 overflow-y-auto p-4 transition-all duration-300 ${isSidebarCollapsed ? 'md:p-5 lg:p-6' : 'md:p-6 lg:p-7'}`}>
             <ErrorBoundary>
               <Suspense fallback={<PageLoader />}>
                 {children}

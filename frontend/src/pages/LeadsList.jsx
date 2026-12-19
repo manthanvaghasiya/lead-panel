@@ -7,8 +7,20 @@ import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
-import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, Calendar } from 'lucide-react';
-import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
+import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, Calendar, Star } from 'lucide-react';
+import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube } from 'react-icons/fa';
+
+const getLeadSocialSnapshot = (lead) => {
+  const firstPlatform = Array.isArray(lead?.socials?.platforms) ? lead.socials.platforms[0] : null;
+  const rawRating = lead?.socials?.rating || firstPlatform?.rating || '';
+  const rating = rawRating ? String(rawRating).replace(/(\/.*|out of.*)/gi, '').trim() : '';
+  const reviews = lead?.socials?.reviews || firstPlatform?.reviews || '';
+  const instagram = typeof lead?.socials?.instagram === 'string' ? lead.socials.instagram.trim() : '';
+  const rawIgFollowers = lead?.socials?.instagramFollowers ? String(lead.socials.instagramFollowers).trim() : '';
+  const instagramFollowers = /unverified|ig blocked|ig link/i.test(rawIgFollowers) ? '' : rawIgFollowers;
+  const youtubeSubscribers = lead?.socials?.youtubeSubscribers ? String(lead.socials.youtubeSubscribers).trim() : '';
+  return { rating, reviews, instagram, instagramFollowers, youtubeSubscribers };
+};
 
 const prefetchLeadDetail = () => {
   import('./LeadDetail').catch(() => {});
@@ -355,29 +367,31 @@ function LeadsList() {
       {/* Leads Table (Desktop) */}
       <div className="hidden md:flex flex-1 flex-col -mx-4 sm:mx-0 overflow-hidden">
         <div id="leads-desktop-scroll" className="overflow-y-auto overflow-x-auto flex-1 bg-white sm:rounded-xl sm:border sm:border-slate-200 shadow-sm">
-          <table className="w-full text-left border-collapse table-fixed min-w-[1000px]">
+          <table className="w-full text-left border-collapse table-fixed min-w-[1080px]">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-border bg-slate-50 text-xs uppercase tracking-wider text-slate-500 shadow-sm">
-                <th className="px-4 py-4 font-semibold w-[23%]">Lead Profile</th>
-                <th className="px-4 py-4 font-semibold w-[14%]">Contact Info</th>
-                <th className="px-4 py-4 font-semibold w-[8%]">Type</th>
-                <th className="px-3 py-4 font-semibold w-[18%]">Status</th>
-                <th className="px-4 py-4 font-semibold w-[27%]">Latest Activity</th>
+                <th className="px-4 py-4 font-semibold w-[21%]">Lead Profile</th>
+                <th className="px-3 py-4 font-semibold w-[13%]">Contact Info</th>
+                <th className="px-3 py-4 font-semibold w-[14%]">Rating & IG</th>
+                <th className="px-3 py-4 font-semibold w-[7%]">Type</th>
+                <th className="px-3 py-4 font-semibold w-[15%]">Status</th>
+                <th className="px-4 py-4 font-semibold w-[20%]">Latest Activity</th>
                 <th className="px-4 py-4 font-semibold w-[10%] text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="p-12 text-center text-slate-500 font-medium">Loading leads...</td>
+                  <td colSpan="7" className="p-12 text-center text-slate-500 font-medium">Loading leads...</td>
                 </tr>
               ) : filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
+                  <td colSpan="7" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
                 </tr>
               ) : (
                 visibleLeads.map((lead) => {
                   const leadId = getLeadId(lead);
+                  const { rating, reviews, instagram, instagramFollowers, youtubeSubscribers } = getLeadSocialSnapshot(lead);
                   return (
                     <tr key={leadId || lead._id} className="hover:bg-slate-50/80 transition-all duration-200 group">
                       {/* 1. Lead Profile */}
@@ -446,8 +460,50 @@ function LeadsList() {
                       </div>
                     </td>
 
-                    {/* 3. Type (Square Badge) */}
-                    <td className="px-4 py-3">
+                    {/* 3. Rating & Instagram Followers */}
+                    <td className="px-3 py-3">
+                      <div className="flex flex-col items-start gap-1.5 min-w-0">
+                        {(rating || reviews) && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 max-w-full">
+                            <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
+                            <span>{rating || '-'}</span>
+                            {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
+                          </span>
+                        )}
+                        {(instagramFollowers || instagram) && (
+                          instagram.startsWith('http') ? (
+                            <a
+                              href={instagram}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={instagram}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors max-w-full truncate"
+                            >
+                              <FaInstagram size={11} className="shrink-0 text-fuchsia-600" />
+                              <span className="truncate">{instagramFollowers ? `${instagramFollowers} IG` : 'Instagram'}</span>
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 max-w-full truncate">
+                              <FaInstagram size={11} className="shrink-0 text-fuchsia-600" />
+                              <span className="truncate">{instagramFollowers ? `${instagramFollowers} IG` : instagram}</span>
+                            </span>
+                          )
+                        )}
+                        {youtubeSubscribers && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-red-50 text-red-700 border border-red-200 max-w-full truncate">
+                            <FaYoutube size={11} className="shrink-0 text-red-600" />
+                            <span>{youtubeSubscribers} YT</span>
+                          </span>
+                        )}
+                        {!rating && !reviews && !instagramFollowers && !instagram && !youtubeSubscribers && (
+                          <span className="text-xs text-slate-300 font-medium">—</span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* 4. Type (Square Badge) */}
+                    <td className="px-3 py-3">
                       <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-bold border 
                         ${lead.type?.toLowerCase() === 'hot' ? 'bg-red-50 text-red-600 border-red-200' :
                           lead.type?.toLowerCase() === 'warm' ? 'bg-orange-50 text-orange-600 border-orange-200' :
@@ -575,6 +631,7 @@ function LeadsList() {
         ) : (
           visibleLeads.map((lead) => {
             const leadId = getLeadId(lead);
+            const { rating, reviews, instagram, instagramFollowers, youtubeSubscribers } = getLeadSocialSnapshot(lead);
             return (
               <div key={leadId || lead._id} className="bg-white p-4 border border-slate-100 rounded-xl shadow-sm flex flex-col gap-3">
                 <div className="flex justify-between items-start gap-2">
@@ -617,6 +674,29 @@ function LeadsList() {
                     <span className="text-slate-300">•</span>
                     <span className="truncate">{lead.city || 'No City'}</span>
                   </div>
+                  {(rating || reviews || instagramFollowers || instagram || youtubeSubscribers) && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                      {(rating || reviews) && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                          <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
+                          <span>{rating || '-'}</span>
+                          {reviews && <span className="text-amber-600">({reviews})</span>}
+                        </span>
+                      )}
+                      {(instagramFollowers || instagram) && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
+                          <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
+                          <span>{instagramFollowers ? `${instagramFollowers} IG` : 'IG'}</span>
+                        </span>
+                      )}
+                      {youtubeSubscribers && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                          <FaYoutube size={10} className="shrink-0 text-red-600" />
+                          <span>{youtubeSubscribers} YT</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border

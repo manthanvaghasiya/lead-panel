@@ -84,14 +84,15 @@ export const buildPersonalizedWhatsAppPitch = (lead) => {
     const cleanedOwner = rawOwner
       .replace(/\/\s*management/i, '')
       .trim();
-    if (cleanedOwner && cleanedOwner.toLowerCase() !== 'management') {
+    if (cleanedOwner && !/^(management|owner|n\/a|na|-)$/i.test(cleanedOwner)) {
       greetingName = cleanedOwner;
     }
   }
 
   const rating = (lead?.socials?.rating ?? lead?.rating ?? '').toString().trim();
   const reviews = (lead?.socials?.reviews ?? lead?.reviews ?? '').toString().trim();
-  const igFollowers = (lead?.socials?.instagramFollowers ?? lead?.instagramFollowers ?? '').toString().trim();
+  const rawIgFollowers = (lead?.socials?.instagramFollowers ?? lead?.instagramFollowers ?? '').toString().trim();
+  const igFollowers = /unverified|ig blocked|ig link/i.test(rawIgFollowers) ? '' : rawIgFollowers;
   const website = (lead?.website || '').trim();
   const summary = (lead?.socials?.summary ?? lead?.summary ?? '').toString().trim();
   const businessType = (lead?.businessType || '').trim();
@@ -108,7 +109,7 @@ export const buildPersonalizedWhatsAppPitch = (lead) => {
 
   let siteGap = '';
   const wLower = website.toLowerCase();
-  if (!website || wLower === 'none' || wLower === 'no website' || wLower === 'instagram only' || wLower === 'wa group only' || wLower === 'yt only') {
+  if (!website || /^none\b/i.test(wLower) || wLower === 'no website' || wLower === 'instagram only' || wLower === 'wa group only' || wLower === 'yt only') {
     siteGap = proofParts.length ? ', yet no standalone website' : ' doesn\'t have a standalone website yet';
   } else if (website) {
     siteGap = ` (currently on ${website})`;

@@ -18,6 +18,7 @@ export const IMPORT_DB_FIELDS = [
   { key: 'reviews', label: 'Total Reviews', icon: '💬' },
   { key: 'instagram', label: 'Instagram URL', icon: '📸' },
   { key: 'instagramFollowers', label: 'IG Followers', icon: '👥' },
+  { key: 'youtubeSubscribers', label: 'YouTube Subs', icon: '▶️' },
   { key: 'summary', label: 'Pitch Angle / Summary', icon: '📝' },
   { key: 'whatsappMessage', label: 'WhatsApp Message / URL', icon: '💚' },
   { key: 'emails', label: 'Email', icon: '✉️' },
@@ -59,6 +60,7 @@ const HEADER_RULES = {
   reviews: ['total reviews', 'review_count', 'reviews', 'review count'],
   instagram: ['instagram url', 'instagram', 'ig url', 'ig link'],
   instagramFollowers: ['ig followers', 'instagram followers', 'followers'],
+  youtubeSubscribers: ['youtube subs', 'yt subs', 'youtube subscribers'],
   summary: ['cold-call / pitch angle', 'pitch angle', 'summary', 'pitch', 'notes', 'description', 'descriptions'],
   whatsappMessage: ['whatsapp message', 'wa message', 'whatsapp link', 'whatsapp', 'wa link'],
   emails: ['emails', 'email'],
@@ -66,12 +68,131 @@ const HEADER_RULES = {
 };
 
 const HEADER_HINT_REGEX = /\b(business|name|mobile|phone|city|category|status|priority|rating|whatsapp|email|instagram|maps|pitch|owner|title)\b/i;
+const GENERIC_LINK_LABELS = /^(open whatsapp|whatsapp|open|click|link|url|view|instagram|ig|maps?|open map)$/i;
+const SUMMARY_ROW_REGEX = /^(summary\s*metric|total\s*leads|top\s*priority\s*leads|high\s*priority\s*leads|surat\s*leads|gujarat.*leads)$/i;
+
+export function unwrapGoogleRedirectUrl(href) {
+  const clean = String(href || '').trim();
+  if (!clean) return '';
+  try {
+    const u = new URL(clean);
+    if (u.hostname.includes('google.') && u.pathname === '/url') {
+      const target = u.searchParams.get('q') || u.searchParams.get('url');
+      if (target) return target.trim();
+    }
+  } catch {
+    // keep raw href
+  }
+  return clean;
+}
+
+export function extractPreferredCellValue(displayText, href) {
+  const text = String(displayText ?? '').replace(/\s+/g, ' ').trim();
+  const cleanHref = unwrapGoogleRedirectUrl(href);
+  if (!cleanHref) return text;
+
+  const isUsefulUrl = /^https?:\/\//i.test(cleanHref);
+  if (!isUsefulUrl) return text;
+
+  if (!text || GENERIC_LINK_LABELS.test(text) || /wa\.me\/|whatsapp\.com\/|[?&]text=/i.test(cleanHref)) {
+    return cleanHref;
+  }
+  return text;
+}
+
+export function matrixToTableResult(rawMatrix) {
+  const matrix = (rawMatrix || []).filter(
+    (row) => Array.isArray(row) && row.some((c) => String(c || '').trim() !== '')
+  );
+  if (matrix.length === 0) return { headers: [], rows: [] };
+
+  const firstRow = matrix[0].map((c) => String(c ?? '').trim());
+  const firstRowJoined = firstRow.join(' ');
+  const looksLikeHeader =
+    firstRow.some((cell) => HEADER_HINT_REGEX.test(cell)) && !/(\+?91[\s-]?)?\d{10}/.test(firstRowJoined);
+
+  let headers;
+  let dataMatrix;
+
+  if (looksLikeHeader) {
+    const seen = new Map();
+    headers = firstRow.map((cell, idx) => {
+      const base = cell || `Column ${idx + 1}`;
+      const count = seen.get(base) || 0;
+      seen.set(base, count + 1);
+      return count > 0 ? `${base} (${count + 1})` : base;
+    });
+    dataMatrix = matrix.slice(1);
+  } else if (
+    firstRow.length === 15 &&
+    (/^\d+$/.test(firstRow[0]) || /top priority|high|warm|hot/i.test(firstRow[1] || ''))
+  ) {
+    headers = GEMINI_SHEET_FALLBACK_HEADERS;
+    dataMatrix = matrix;
+  } else if (firstRow.length === 14 && /top priority|high|warm|hot/i.test(firstRow[0] || '')) {
+    headers = GEMINI_SHEET_FALLBACK_HEADERS.slice(1);
+    dataMatrix = matrix;
+  } else {
+    headers = firstRow.map((_, idx) => `Column ${idx + 1}`);
+    dataMatrix = matrix;
+  }
+
+  // Filter out trailing footer summary tables appended at bottom of daily sheets
+  const rows = [];
+  for (const cells of dataMatrix) {
+    const firstCell = String(cells[0] ?? '').trim();
+    if (/^summary\s*metric$/i.test(firstCell)) {
+      break;
+    }
+    const nonEmptyCells = cells.filter((c) => String(c ?? '').trim() !== '');
+    if (SUMMARY_ROW_REGEX.test(firstCell) && nonEmptyCells.length <= 2) {
+      continue;
+    }
+
+    const obj = {};
+    headers.forEach((h, idx) => {
+      obj[h] = cells[idx] !== undefined && cells[idx] !== null ? String(cells[idx]).trim() : '';
+    });
+    rows.push(obj);
+  }
+
+  return { headers, rows };
+}
+
+export function parseHtmlTableText(htmlText) {
+  if (!htmlText || typeof DOMParser === 'undefined') {
+    return { headers: [], rows: [] };
+  }
+
+  try {
+    const doc = new DOMParser().parseFromString(String(htmlText), 'text/html');
+    const table = doc.querySelector('table');
+    if (!table) return { headers: [], rows: [] };
+
+    const trList = Array.from(table.querySelectorAll('tr'));
+    if (trList.length === 0) return { headers: [], rows: [] };
+
+    const matrix = trList
+      .map((tr) => {
+        const cells = Array.from(tr.querySelectorAll('th, td'));
+        return cells.map((cell) => {
+          const anchor = cell.querySelector('a[href]');
+          const href = anchor ? anchor.getAttribute('href') : '';
+          return extractPreferredCellValue(cell.textContent, href);
+        });
+      })
+      .filter((row) => row.length > 0 && row.some((c) => c !== ''));
+
+    return matrixToTableResult(matrix);
+  } catch {
+    return { headers: [], rows: [] };
+  }
+}
 
 export function autoMapHeaders(fileHeaders = []) {
   const mapping = {};
   const usedHeaders = new Set();
 
-  // Pass 1: exact normalized match against known header aliases
   for (const field of IMPORT_DB_FIELDS) {
     const aliases = HEADER_RULES[field.key] || [field.key.toLowerCase()];
     for (const alias of aliases) {
@@ -86,7 +207,6 @@ export function autoMapHeaders(fileHeaders = []) {
     }
   }
 
-  // Pass 2: substring / heuristic match for unmapped fields
   for (const field of IMPORT_DB_FIELDS) {
     if (mapping[field.key]) continue;
     const aliases = HEADER_RULES[field.key] || [field.key.toLowerCase()];
@@ -96,7 +216,6 @@ export function autoMapHeaders(fileHeaders = []) {
       const hLower = String(h).trim().toLowerCase();
       if (!hLower || hLower === '#') return false;
 
-      // Prevent 'website status' matching 'status' or 'ig followers' matching 'instagram'
       if (field.key === 'status' && hLower.includes('website')) return false;
       if (field.key === 'instagram' && hLower.includes('follower')) return false;
       if (field.key === 'mapsUrl' && (hLower.includes('instagram') || hLower.includes('whatsapp'))) return false;
@@ -131,7 +250,6 @@ export function parsePastedTableText(rawText) {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return { headers: [], rows: [] };
 
-  // 1. JSON array support
   if (trimmed.startsWith('[')) {
     try {
       const parsed = JSON.parse(trimmed);
@@ -144,78 +262,26 @@ export function parsePastedTableText(rawText) {
     }
   }
 
-  // 2. Markdown pipe table support
   const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
   const pipeLines = lines.filter((l) => (l.match(/\|/g) || []).length >= 2);
   if (pipeLines.length >= 2 && pipeLines.length >= lines.length * 0.7) {
-    const cleanLines = pipeLines.filter((l) => !/^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(l.trim()));
+    const cleanLines = pipeLines.filter(
+      (l) => !/^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(l.trim())
+    );
     if (cleanLines.length >= 2) {
-      const firstCells = splitMarkdownRow(cleanLines[0]);
-      const hasHeaderRow = firstCells.some((c) => HEADER_HINT_REGEX.test(c));
-      const headers = hasHeaderRow
-        ? firstCells.map((h, i) => h || `Column ${i + 1}`)
-        : (firstCells.length === 15 ? GEMINI_SHEET_FALLBACK_HEADERS : firstCells.map((_, i) => `Column ${i + 1}`));
-      const dataLines = hasHeaderRow ? cleanLines.slice(1) : cleanLines;
-
-      const rows = dataLines.map((line) => {
-        const cells = splitMarkdownRow(line);
-        const obj = {};
-        headers.forEach((h, idx) => {
-          obj[h] = cells[idx] ?? '';
-        });
-        return obj;
-      });
-      return { headers, rows };
+      const matrix = cleanLines.map((line) => splitMarkdownRow(line));
+      return matrixToTableResult(matrix);
     }
   }
 
-  // 3. TSV / CSV pasted from Google Sheets / Excel
+  const firstLineTabs = (lines[0]?.match(/\t/g) || []).length;
   const parsedRaw = Papa.parse(trimmed, {
     header: false,
+    delimiter: firstLineTabs >= 2 ? '\t' : '',
     skipEmptyLines: 'greedy',
   });
 
-  const matrix = (parsedRaw.data || []).filter((row) => Array.isArray(row) && row.some((c) => String(c || '').trim()));
-  if (matrix.length === 0) return { headers: [], rows: [] };
-
-  const firstRow = matrix[0].map((c) => String(c ?? '').trim());
-  const firstRowJoined = firstRow.join(' ');
-  const looksLikeHeader = firstRow.some((cell) => HEADER_HINT_REGEX.test(cell)) && !/\+91\s*\d{4,}/.test(firstRowJoined);
-
-  let headers;
-  let dataMatrix;
-
-  if (looksLikeHeader) {
-    const seen = new Map();
-    headers = firstRow.map((cell, idx) => {
-      const base = cell || `Column ${idx + 1}`;
-      const count = seen.get(base) || 0;
-      seen.set(base, count + 1);
-      return count > 0 ? `${base} (${count + 1})` : base;
-    });
-    dataMatrix = matrix.slice(1);
-  } else if (firstRow.length === 15 && (/^\d+$/.test(firstRow[0]) || /top priority|high|warm|hot/i.test(firstRow[1] || ''))) {
-    // User copied rows 1-30 from Gemini Daily Leads Sheet without the header row
-    headers = GEMINI_SHEET_FALLBACK_HEADERS;
-    dataMatrix = matrix;
-  } else if (firstRow.length === 14 && /top priority|high|warm|hot/i.test(firstRow[0] || '')) {
-    // User copied columns starting at Priority (without # column)
-    headers = GEMINI_SHEET_FALLBACK_HEADERS.slice(1);
-    dataMatrix = matrix;
-  } else {
-    headers = firstRow.map((_, idx) => `Column ${idx + 1}`);
-    dataMatrix = matrix;
-  }
-
-  const rows = dataMatrix.map((cells) => {
-    const obj = {};
-    headers.forEach((h, idx) => {
-      obj[h] = cells[idx] !== undefined && cells[idx] !== null ? String(cells[idx]).trim() : '';
-    });
-    return obj;
-  });
-
-  return { headers, rows };
+  return matrixToTableResult(parsedRaw.data || []);
 }
 
 export function parseRatingAndReviews(rawRating, rawReviews) {
@@ -258,27 +324,83 @@ export function normalizePriorityType(rawType) {
   return { type: 'Cold', priorityTag: '' };
 }
 
+export function parseSocialStatusCell(rawIgFollowers, rawYoutubeSubs = '') {
+  const raw = rawIgFollowers !== undefined && rawIgFollowers !== null ? String(rawIgFollowers).trim() : '';
+  let youtubeSubscribers = rawYoutubeSubs !== undefined && rawYoutubeSubs !== null ? String(rawYoutubeSubs).trim() : '';
+
+  if (!raw) {
+    return { instagramFollowers: '', youtubeSubscribers };
+  }
+
+  const ytMatch = raw.match(/(?:youtube|yt)\s*[:(]?\s*([\d.,]+\s*[KM]?)\s*subs?/i);
+  if (ytMatch && ytMatch[1] && !youtubeSubscribers) {
+    youtubeSubscribers = ytMatch[1].replace(/\s+/g, '').toUpperCase();
+  }
+
+  // Filter out status notes like "Unverified (IG blocked)" or "Verified IG + YT (5.09K subs)"
+  if (/unverified|ig blocked|ig link on maps|none|n\/a/i.test(raw)) {
+    return { instagramFollowers: '', youtubeSubscribers };
+  }
+
+  // If cell describes only YT (e.g. "Verified IG + YT (5.09K subs)") without numeric IG followers, avoid storing that as IG followers
+  if (/verified\s*ig/i.test(raw) && !/\d+(?:\.\d+)?\s*[KM]?\s*(?:ig|followers|\b)/i.test(raw.replace(/\(.*subs.*\)/gi, ''))) {
+    return { instagramFollowers: '', youtubeSubscribers };
+  }
+
+  return { instagramFollowers: raw, youtubeSubscribers };
+}
+
 export function normalizeWebsiteField(rawWebsite) {
   const val = rawWebsite !== undefined && rawWebsite !== null ? String(rawWebsite).trim() : '';
-  if (!val) return { website: '', websiteTags: [] };
+  if (!val) return { website: '', websiteLabel: '', websiteTags: [], extractedYoutubeSubs: '' };
+
+  const urlMatch = val.match(/(https?:\/\/[^\s)]+)/i);
+  const embeddedUrl = urlMatch ? urlMatch[1].trim() : '';
+
+  const ytMatch = val.match(/(?:youtube|yt)\s*[:(]?\s*([\d.,]+\s*[KM]?)\s*subs?/i);
+  const extractedYoutubeSubs = ytMatch && ytMatch[1] ? ytMatch[1].replace(/\s+/g, '').toUpperCase() : '';
 
   const lower = val.toLowerCase();
-  if (lower === 'none' || lower === 'no' || lower === 'no website' || lower === 'n/a' || lower === 'na' || lower === '-') {
-    return { website: '', websiteTags: ['No Website'] };
+
+  if (/^(none|no|no website|n\/a|na|-)\b/i.test(lower)) {
+    const tags = ['No Website'];
+    if (extractedYoutubeSubs) tags.push('YouTube Channel');
+    return { website: '', websiteLabel: val, websiteTags: tags, extractedYoutubeSubs };
   }
-  if (lower === 'instagram only' || lower === 'ig only') {
-    return { website: '', websiteTags: ['Instagram Only'] };
+  if (/instagram\s*only|ig\s*only/i.test(lower)) {
+    return { website: '', websiteLabel: 'Instagram only', websiteTags: ['Instagram Only'], extractedYoutubeSubs };
   }
-  if (lower === 'wa group only' || lower === 'whatsapp only' || lower === 'wa only') {
-    return { website: '', websiteTags: ['WA Group Only'] };
+  if (/wa\s*catalog\s*only/i.test(lower)) {
+    return {
+      website: embeddedUrl || '',
+      websiteLabel: embeddedUrl ? 'WA Catalog only' : val,
+      websiteTags: ['WA Catalog Only'],
+      extractedYoutubeSubs,
+    };
   }
-  if (lower === 'yt only' || lower === 'youtube only') {
-    return { website: '', websiteTags: ['YT Only'] };
+  if (/wa\s*group\s*only|whatsapp\s*only|wa\s*only/i.test(lower)) {
+    return { website: embeddedUrl || '', websiteLabel: 'WA Group only', websiteTags: ['WA Group Only'], extractedYoutubeSubs };
   }
-  if (lower.includes('grexa.site') || lower.includes('carshops.app') || lower.includes('linktr.ee')) {
-    return { website: val, websiteTags: ['Bio-Link Site'] };
+  if (/yt\s*only|youtube\s*only/i.test(lower)) {
+    return { website: embeddedUrl || '', websiteLabel: 'YT only', websiteTags: ['YT Only'], extractedYoutubeSubs };
   }
-  return { website: val, websiteTags: [] };
+  if (/google\s*sites|sites\.google\.com/i.test(lower)) {
+    return {
+      website: embeddedUrl || val,
+      websiteLabel: embeddedUrl || val,
+      websiteTags: ['Google Sites'],
+      extractedYoutubeSubs,
+    };
+  }
+  if (/carshops\.app|grexa\.site|linktr\.ee/i.test(lower)) {
+    return {
+      website: embeddedUrl || val,
+      websiteLabel: embeddedUrl || val,
+      websiteTags: ['Bio-Link Site'],
+      extractedYoutubeSubs,
+    };
+  }
+  return { website: embeddedUrl || val, websiteLabel: embeddedUrl || val, websiteTags: [], extractedYoutubeSubs };
 }
 
 export function extractWhatsAppMessageValue(rawCell) {
@@ -294,7 +416,6 @@ export function extractWhatsAppMessageValue(rawCell) {
     }
   }
 
-  // Google Sheets CSV exports hyperlink labels like 'Open WhatsApp' without the formula URL
   if (/^(open whatsapp|whatsapp|click|wa\.me\/?[\d+]*|n\/a|-)$/i.test(val)) {
     return '';
   }
@@ -318,7 +439,11 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
 
   const { type, priorityTag } = normalizePriorityType(getVal('type'));
   const { rating, reviews } = parseRatingAndReviews(getVal('rating'), getVal('reviews'));
-  const { website, websiteTags } = normalizeWebsiteField(getVal('website'));
+  const { website, websiteLabel, websiteTags, extractedYoutubeSubs } = normalizeWebsiteField(getVal('website'));
+  const { instagramFollowers, youtubeSubscribers } = parseSocialStatusCell(
+    getVal('instagramFollowers'),
+    getVal('youtubeSubscribers') || extractedYoutubeSubs
+  );
 
   const mappedTags = getVal('tags')
     ? getVal('tags').split(',').map((t) => t.trim()).filter(Boolean)
@@ -330,19 +455,20 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
   const businessType = getVal('businessType');
   const city = getVal('city');
   const instagram = getVal('instagram');
-  const instagramFollowers = getVal('instagramFollowers');
   const leadOrigin = getVal('leadOrigin') || options.defaultLeadOrigin || '';
   const source = getVal('source') || options.defaultSource || 'Website';
   const status = getVal('status') || options.defaultStatus || 'Pending';
 
-  let whatsappMessage = extractWhatsAppMessageValue(getVal('whatsappMessage'));
+  const extractedWaMessage = extractWhatsAppMessageValue(getVal('whatsappMessage'));
+  const hasExplicitWa = Boolean(extractedWaMessage);
+  let whatsappMessage = extractedWaMessage;
   if (!whatsappMessage && options.autoGenerateWhatsAppPitch) {
     whatsappMessage = buildPersonalizedWhatsAppPitch({
       name,
       ownerName,
       businessType,
       city,
-      website: getVal('website') || website,
+      website: website || websiteLabel,
       socials: {
         rating,
         reviews,
@@ -371,9 +497,14 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
       reviews,
       instagram,
       instagramFollowers,
+      youtubeSubscribers,
       summary,
       whatsappMessage,
       emails: getVal('emails'),
+    },
+    _previewMeta: {
+      rawWebsiteStatus: websiteLabel,
+      hasExplicitWa,
     },
   };
 
@@ -382,4 +513,33 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
   }
 
   return doc;
+}
+
+export function stripPreviewMetadata(doc) {
+  if (!doc || typeof doc !== 'object') return doc;
+  const payload = { ...doc };
+  delete payload._previewMeta;
+  return payload;
+}
+
+export function getCapturedFieldCoverage(leads = []) {
+  const total = leads.length;
+  if (total === 0) return [];
+  const count = (fn) => leads.filter(fn).length;
+  return [
+    { label: 'Name', count: count((l) => Boolean(l.name)), total },
+    { label: 'Mobile', count: count((l) => Boolean(l.mobile)), total },
+    { label: 'Priority', count: count((l) => Boolean(l.type)), total },
+    { label: 'Category', count: count((l) => Boolean(l.businessType)), total },
+    { label: 'City', count: count((l) => Boolean(l.city)), total },
+    { label: 'Owner', count: count((l) => Boolean(l.ownerName)), total },
+    { label: 'Rating/Reviews', count: count((l) => Boolean(l.socials?.rating || l.socials?.reviews)), total },
+    { label: 'IG Followers', count: count((l) => Boolean(l.socials?.instagramFollowers)), total },
+    { label: 'YT Subs', count: count((l) => Boolean(l.socials?.youtubeSubscribers)), total },
+    { label: 'Instagram URL', count: count((l) => Boolean(l.socials?.instagram)), total },
+    { label: 'Maps URL', count: count((l) => Boolean(l.mapsUrl)), total },
+    { label: 'Website Status', count: count((l) => Boolean(l.website || l._previewMeta?.rawWebsiteStatus)), total },
+    { label: 'Pitch Angle', count: count((l) => Boolean(l.socials?.summary)), total },
+    { label: 'WhatsApp Pitch', count: count((l) => Boolean(l.socials?.whatsappMessage)), total },
+  ].filter((item) => item.count > 0 || item.label === 'Name' || item.label === 'Mobile');
 }

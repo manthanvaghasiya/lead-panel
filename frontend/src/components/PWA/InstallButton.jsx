@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
 
-export default function InstallButton({ isMobile = false }) {
+export default function InstallButton({ isMobile = false, collapsed = false }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstallable, setIsInstallable] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -53,6 +53,19 @@ export default function InstallButton({ isMobile = false }) {
       >
         <Download size={18} />
         Install Webiox App
+      </button>
+    );
+  }
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        onClick={handleInstallClick}
+        title="Install Webiox App"
+        className="flex items-center justify-center w-11 h-11 mx-auto rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-md transition-all group"
+      >
+        <Download size={18} className="group-hover:-translate-y-0.5 transition-transform" />
       </button>
     );
   }
