@@ -233,7 +233,7 @@ function Settings() {
 
       {/* Portfolio & Demo Links Library Card */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="p-6 border-b border-slate-100 flex flex-col gap-1.5">
+        <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col gap-1.5">
           <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
             <Globe size={18} className="text-indigo-600" />
             Webiox Portfolio & Live Demo Links
@@ -243,7 +243,7 @@ function Settings() {
           </p>
         </div>
 
-        <div className="p-6 flex flex-col gap-6">
+        <div className="p-4 sm:p-6 flex flex-col gap-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
@@ -307,34 +307,36 @@ function Settings() {
                         placeholder="https://..."
                         className="flex-1 text-xs font-mono bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
                       />
-                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-2 rounded-lg cursor-pointer shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(lnk.isOwn)}
-                          onChange={(e) => updateCategoryLink(catIdx, linkIdx, 'isOwn', e.target.checked)}
-                          className="accent-indigo-600"
-                        />
-                        Own Project
-                      </label>
-                      {lnk.url && (
-                        <a
-                          href={lnk.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-2 bg-white border border-slate-200 rounded-lg text-slate-500 hover:text-indigo-600 flex items-center justify-center shrink-0"
-                          title="Open link"
+                      <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-2 rounded-lg cursor-pointer shrink-0 flex-1 sm:flex-none justify-center sm:justify-start">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(lnk.isOwn)}
+                            onChange={(e) => updateCategoryLink(catIdx, linkIdx, 'isOwn', e.target.checked)}
+                            className="accent-indigo-600"
+                          />
+                          Own Project
+                        </label>
+                        {lnk.url && (
+                          <a
+                            href={lnk.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 bg-white border border-slate-200 rounded-lg text-slate-500 hover:text-indigo-600 flex items-center justify-center shrink-0 min-w-[36px] min-h-[36px]"
+                            title="Open link"
+                          >
+                            <ExternalLink size={14} />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeCategoryLink(catIdx, linkIdx)}
+                          className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-100 flex items-center justify-center shrink-0 min-w-[36px] min-h-[36px]"
+                          title="Remove link"
                         >
-                          <ExternalLink size={14} />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => removeCategoryLink(catIdx, linkIdx)}
-                        className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-100 flex items-center justify-center shrink-0"
-                        title="Remove link"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

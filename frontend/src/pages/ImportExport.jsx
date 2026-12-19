@@ -471,7 +471,7 @@ function ImportExport() {
               ) : (
                 <div className="flex flex-col gap-5 animation-fade-in">
                   {/* Source File/Paste Summary Banner */}
-                  <div className="flex justify-between items-center bg-indigo-50 border border-indigo-100 p-3.5 rounded-xl">
+                  <div className="flex flex-wrap justify-between items-center gap-2 bg-indigo-50 border border-indigo-100 p-3 sm:p-3.5 rounded-xl">
                     <div className="flex items-center gap-3 min-w-0">
                       <FileSpreadsheet size={24} className="text-indigo-600 shrink-0" />
                       <div className="min-w-0">
@@ -749,16 +749,16 @@ function ImportExport() {
                       </span>
                       <ChevronDown size={16} className="text-slate-400 group-open:rotate-180 transition-transform" />
                     </summary>
-                    <div className="p-4 bg-white grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto">
+                    <div className="p-3 sm:p-4 bg-white grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto">
                       {IMPORT_DB_FIELDS.map((field) => (
-                        <div key={field.key} className="flex items-center gap-2">
-                          <div className="w-44 shrink-0 flex items-center gap-1.5 font-medium text-xs text-slate-700 truncate" title={field.label}>
+                        <div key={field.key} className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 bg-slate-50/60 sm:bg-transparent p-2 sm:p-0 rounded-lg border border-slate-100 sm:border-0">
+                          <div className="w-full sm:w-44 shrink-0 flex items-center gap-1.5 font-medium text-xs text-slate-700 truncate" title={field.label}>
                             <span>{field.icon}</span>
                             <span className="truncate">{field.label}</span>
                           </div>
-                          <ArrowRight size={13} className="text-slate-300 shrink-0" />
+                          <ArrowRight size={13} className="hidden sm:block text-slate-300 shrink-0" />
                           <select
-                            className={`flex-1 min-w-0 border text-xs rounded-lg p-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 ${
+                            className={`w-full sm:flex-1 min-w-0 border text-xs rounded-lg p-2 sm:p-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 ${
                               !mapping[field.key] && field.required ? 'border-red-300 bg-red-50 text-red-900' : 'border-slate-200 bg-white'
                             }`}
                             value={mapping[field.key] || ''}

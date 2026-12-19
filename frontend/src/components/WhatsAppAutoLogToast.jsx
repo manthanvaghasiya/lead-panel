@@ -30,7 +30,7 @@ export default function WhatsAppAutoLogToast({ lead, onLogged, onDismiss }) {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-[70] max-w-md bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-3.5 flex flex-col gap-2.5 animate-in fade-in slide-in-from-bottom-4 duration-200">
+    <div className="fixed bottom-16 md:bottom-4 right-3 left-3 sm:left-auto sm:right-4 z-[70] max-w-md bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-3.5 flex flex-col gap-2.5 animate-in fade-in slide-in-from-bottom-4 duration-200">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">

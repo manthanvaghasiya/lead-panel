@@ -493,14 +493,14 @@ function LeadDetail() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto flex flex-col gap-6 pb-12">
+    <div className="max-w-7xl mx-auto flex flex-col gap-4 sm:gap-6 pb-24 md:pb-12">
       
       {/* 1. HERO HEADER */}
-      <div className="bg-white border border-border rounded-xl shadow-sm p-5 md:p-6 flex flex-col md:flex-row md:flex-wrap gap-5 md:gap-6 items-start md:items-center relative overflow-hidden">
+      <div className="bg-white border border-border rounded-xl shadow-sm p-4 sm:p-5 md:p-6 flex flex-col md:flex-row md:flex-wrap gap-4 md:gap-6 items-start md:items-center relative overflow-hidden">
         {/* Subtle Background Accent */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 blur-[80px] rounded-full pointer-events-none"></div>
 
-        <div className="flex items-start md:items-center gap-4 w-full md:flex-1 min-w-[250px] z-10">
+        <div className="flex items-start md:items-center gap-3 sm:gap-4 w-full md:flex-1 min-w-0 z-10">
           <button onClick={() => navigate(-1)} className="mt-1 md:mt-0 p-2 bg-slate-50 border border-slate-200 text-slate-500 rounded-lg hover:bg-slate-100 hover:text-slate-800 transition-colors shrink-0">
             <ArrowLeft size={20} />
           </button>
@@ -589,56 +589,56 @@ function LeadDetail() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:flex md:flex-wrap md:items-center gap-2 md:gap-3 w-full md:w-auto z-10 border-t border-slate-100 pt-4 md:pt-0 md:border-none shrink-0">
+        <div className="grid grid-cols-3 md:flex md:flex-wrap md:items-center gap-2 md:gap-3 w-full md:w-auto z-10 border-t border-slate-100 pt-3.5 md:pt-0 md:border-none shrink-0">
           <button 
             onClick={handleDelete}
             disabled={isDeleting}
-            className="md:flex-none flex items-center justify-center gap-2 px-3 py-2.5 bg-red-50 text-red-600 rounded-lg font-medium shadow-sm hover:bg-red-100 transition-colors"
+            className="md:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-red-50 text-red-600 rounded-lg text-xs sm:text-sm font-medium shadow-sm hover:bg-red-100 transition-colors"
             title="Delete Lead"
           >
-            <X size={16} />
+            <X size={15} />
             <span className="md:hidden">Delete</span>
           </button>
           <button 
             onClick={() => setIsUpdateModalOpen(true)}
-            className="md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-800 text-white rounded-lg font-medium shadow-sm hover:bg-slate-900 transition-colors"
+            className="md:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2.5 bg-slate-800 text-white rounded-lg text-xs sm:text-sm font-medium shadow-sm hover:bg-slate-900 transition-colors"
           >
-            <Edit size={16} />
-            <span>Edit Profile</span>
+            <Edit size={15} />
+            <span>Edit</span>
           </button>
           <button 
             onClick={handleCopySummary}
-            className="md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-medium shadow-sm hover:bg-indigo-100 transition-colors"
+            className="md:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-xs sm:text-sm font-medium shadow-sm hover:bg-indigo-100 transition-colors"
           >
-            <Copy size={16} />
-            <span>Copy Summary</span>
+            <Copy size={15} />
+            <span className="truncate">Summary</span>
           </button>
           {/* Action Buttons */}
-          <div className="flex gap-2 w-full sm:w-auto">
+          <div className="col-span-3 md:col-span-1 grid grid-cols-3 md:flex gap-2 w-full md:w-auto">
             <button 
               onClick={(e) => {
                 e.preventDefault();
                 const query = encodeURIComponent(`${lead?.name || ''} ${lead?.mobile || ''}`);
                 window.open(`https://www.google.com/search?q=${query}`, '_blank');
               }}
-              className="flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 bg-blue-50 border border-blue-100 text-blue-600 rounded-lg font-medium shadow-sm hover:bg-blue-100 transition-colors"
+              className="flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 bg-blue-50 border border-blue-100 text-blue-600 rounded-lg text-xs sm:text-sm font-medium shadow-sm hover:bg-blue-100 transition-colors"
               title="Google Search"
             >
-              <Search size={16} />
+              <Search size={15} />
               <span>Search</span>
             </button>
             <button 
               onClick={(e) => handleContactClick(e, 'whatsapp')}
-              className="flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 bg-[#25D366] text-white rounded-lg font-medium shadow-sm hover:bg-[#128C7E] transition-colors"
+              className="flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 bg-[#25D366] text-white rounded-lg text-xs sm:text-sm font-semibold shadow-sm hover:bg-[#128C7E] transition-colors"
             >
-              <MessageSquare size={16} />
+              <FaWhatsapp size={16} />
               <span>WhatsApp</span>
             </button>
             <button 
               onClick={(e) => handleContactClick(e, 'call')}
-              className="flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-lg font-medium shadow-sm hover:bg-slate-50 transition-colors"
+              className="flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs sm:text-sm font-semibold shadow-sm hover:bg-slate-50 transition-colors"
             >
-              <Phone size={16} />
+              <Phone size={15} />
               <span>Call</span>
             </button>
           </div>
@@ -651,7 +651,7 @@ function LeadDetail() {
         <div className="contents lg:flex lg:flex-col lg:col-span-1 gap-6">
           
           {/* Intelligence Panel */}
-          <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden order-1 lg:order-none">
+          <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden order-2 lg:order-none">
             <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
               <h3 className="font-semibold text-slate-800">Lead Intelligence</h3>
               <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border
@@ -1182,15 +1182,15 @@ function LeadDetail() {
                 {/* Full Call Script with Language Tabs */}
                 <div className="bg-slate-900 text-slate-100 rounded-xl p-4 border border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                       <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                         <PhoneCall size={13} /> Full Call Script
                       </h4>
-                      <div className="inline-flex bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                      <div className="inline-flex w-full sm:w-auto bg-slate-800 p-0.5 rounded-lg border border-slate-700">
                         <button
                           type="button"
                           onClick={() => setScriptLang('gujarati')}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                          className={`flex-1 sm:flex-none px-2.5 py-1.5 sm:py-1 rounded-md text-[11px] font-bold transition-colors ${
                             activeScriptTab === 'gujarati'
                               ? 'bg-emerald-600 text-white shadow-xs'
                               : 'text-slate-300 hover:text-white'
@@ -1201,7 +1201,7 @@ function LeadDetail() {
                         <button
                           type="button"
                           onClick={() => setScriptLang('english')}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                          className={`flex-1 sm:flex-none px-2.5 py-1.5 sm:py-1 rounded-md text-[11px] font-bold transition-colors ${
                             activeScriptTab === 'english'
                               ? 'bg-indigo-600 text-white shadow-xs'
                               : 'text-slate-300 hover:text-white'
@@ -1211,7 +1211,7 @@ function LeadDetail() {
                         </button>
                       </div>
                       {((activeScriptTab === 'gujarati' && !hasSavedGujarati) || (activeScriptTab === 'english' && !hasSavedEnglish)) && (
-                        <span className="text-[9px] font-semibold bg-white/10 text-slate-300 px-1.5 py-0.5 rounded">Smart Script</span>
+                        <span className="text-[9px] font-semibold bg-white/10 text-slate-300 px-1.5 py-0.5 rounded w-max">Smart Script</span>
                       )}
                     </div>
                     <button
@@ -1682,6 +1682,31 @@ function LeadDetail() {
         }}
         onDismiss={() => setWhatsappToastLead(null)}
       />
+
+      {/* Sticky Mobile Bottom Quick-Call Bar */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-2 grid grid-cols-3 gap-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+        <button
+          type="button"
+          onClick={(e) => handleContactClick(e, 'call')}
+          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-xs active:scale-[0.98]"
+        >
+          <Phone size={14} /> Call Now
+        </button>
+        <button
+          type="button"
+          onClick={(e) => handleContactClick(e, 'whatsapp')}
+          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#25D366] text-white text-xs font-bold shadow-xs active:scale-[0.98]"
+        >
+          <FaWhatsapp size={15} /> WhatsApp
+        </button>
+        <button
+          type="button"
+          onClick={() => document.getElementById('log-form-container')?.scrollIntoView({ behavior: 'smooth' })}
+          className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xs active:scale-[0.98]"
+        >
+          <Activity size={14} /> Log Call
+        </button>
+      </div>
     </div>
   );
 

@@ -317,6 +317,12 @@ function FollowUps() {
                   <Link to={`/leads/${leadId}`} className="font-bold text-slate-900 hover:text-cyan-600 truncate">
                     {lead.name}
                   </Link>
+                  {getCleanOwnerName(lead.ownerName) && (
+                    <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                      <User size={11} className="text-slate-400 shrink-0" />
+                      <span className="truncate">{getCleanOwnerName(lead.ownerName)}</span>
+                    </span>
+                  )}
                   <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
                     <span className="font-medium text-slate-700">{lead.mobile}</span>
                     <span className="text-slate-300">•</span>
@@ -324,19 +330,45 @@ function FollowUps() {
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
-                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border
-                    ${lead.status?.toLowerCase() === 'won' ? 'bg-green-50 text-green-700 border-green-200' : 
-                      lead.status?.toLowerCase() === 'lost' ? 'bg-slate-100 text-slate-600 border-slate-200' : 
-                      'bg-cyan-50 text-cyan-700 border-cyan-200'}`}>
-                    <span className={`w-1 h-1 rounded-full ${lead.status?.toLowerCase() === 'won' ? 'bg-green-500' : lead.status?.toLowerCase() === 'lost' ? 'bg-slate-400' : 'bg-cyan-500'}`}></span>
-                    {lead.status || 'Pending'}
-                  </span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border 
-                    ${lead.type?.toLowerCase() === 'hot' ? 'bg-red-50 text-red-600 border-red-200' :
+                  <select
+                    value={lead.status || 'Pending'}
+                    onChange={(e) => handleInlinePatch(lead, { status: e.target.value })}
+                    onClick={(e) => e.stopPropagation()}
+                    className={`px-2 py-1 rounded-full text-[11px] font-bold border outline-none max-w-[125px] ${
+                      lead.status?.toLowerCase() === 'won' ? 'bg-green-50 text-green-700 border-green-200' :
+                      lead.status?.toLowerCase().includes('lost') ? 'bg-slate-100 text-slate-600 border-slate-200' :
+                      lead.status?.toLowerCase() === 'new' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                      'bg-cyan-50 text-cyan-700 border-cyan-200'
+                    }`}
+                  >
+                    <option value="New">New</option>
+                    <option value="Pending">Pending</option>
+                    <option value="In Process">In Process</option>
+                    <option value="Send Detail">Send Detail</option>
+                    <option value="Follow-up Letter">Follow-up Letter</option>
+                    <option value="Contacted">Contacted</option>
+                    <option value="Won">Won</option>
+                    <option value="Lost">Lost</option>
+                    <option value="Permanently Lost">Permanently Lost</option>
+                  </select>
+                  <select
+                    value={lead.type || 'Cold'}
+                    onChange={(e) => handleInlinePatch(lead, { type: e.target.value })}
+                    onClick={(e) => e.stopPropagation()}
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold border outline-none ${
+                      lead.type?.toLowerCase() === 'hot' ? 'bg-red-50 text-red-600 border-red-200' :
                       lead.type?.toLowerCase() === 'warm' ? 'bg-orange-50 text-orange-600 border-orange-200' :
-                      'bg-blue-50 text-blue-600 border-blue-200'}`}>
-                    {lead.type || 'Cold'}
-                  </span>
+                      lead.type?.toLowerCase() === 'won' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                      lead.type?.toLowerCase() === 'lost' ? 'bg-slate-100 text-slate-600 border-slate-200' :
+                      'bg-blue-50 text-blue-600 border-blue-200'
+                    }`}
+                  >
+                    <option value="Hot">Hot</option>
+                    <option value="Warm">Warm</option>
+                    <option value="Cold">Cold</option>
+                    <option value="Won">Won</option>
+                    <option value="Lost">Lost</option>
+                  </select>
                 </div>
               </div>
               
@@ -354,18 +386,18 @@ function FollowUps() {
                   <FileText size={14} />
                   Logs ({lead.callLogs ? lead.callLogs.length : 0})
                 </button>
-                <div className="flex gap-2 flex-wrap justify-end">
+                <div className="flex gap-1.5 sm:gap-2 flex-wrap justify-end">
                   <button onClick={(e) => {
                     e.preventDefault();
                     const query = encodeURIComponent(`${lead.name} ${lead.mobile || ''}`);
                     window.open(`https://www.google.com/search?q=${query}`, '_blank');
-                  }} className="p-2 bg-cyan-50 text-cyan-600 rounded-lg border border-cyan-200 shadow-sm" title="Google Search"><Search size={14} /></button>
-                  <button onClick={(e) => handleContactClick(e, lead, 'call')} className="p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm"><FaPhoneAlt size={14} /></button>
-                  <button onClick={() => handleDeleteLead(lead._id)} className="p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={16} /></button>
-                  <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm"><FaWhatsapp size={16} /></button>
-                  <button onClick={() => setEditModalLead(lead)} className="p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shadow-sm" title="Edit Lead"><Edit size={16} /></button>
-                  <button onClick={() => setLogModalLead(lead)} className="p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm"><MessageSquarePlus size={16} /></button>
-                  <Link to={`/leads/${leadId}`} className="p-2 bg-slate-800 text-white rounded-lg shadow-sm" title="View Details"><Eye size={16} /></Link>
+                  }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-cyan-50 text-cyan-600 rounded-lg border border-cyan-200 shadow-sm" title="Google Search"><Search size={15} /></button>
+                  <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={15} /></button>
+                  <button onClick={() => handleDeleteLead(lead._id)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={16} /></button>
+                  <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
+                  <button onClick={() => setEditModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shadow-sm" title="Edit Lead"><Edit size={16} /></button>
+                  <button onClick={() => setLogModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Log Call"><MessageSquarePlus size={16} /></button>
+                  <Link to={`/leads/${leadId}`} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm" title="View Details"><Eye size={16} /></Link>
                 </div>
               </div>
             </div>
