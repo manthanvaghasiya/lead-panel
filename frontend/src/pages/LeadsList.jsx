@@ -642,18 +642,18 @@ function LeadsList() {
                           )
                         )}
 
-                        {(instagramFollowers || instagramUrl) && (
+                        {instagramFollowers && (
                           instagramUrl ? (
                             <a
                               href={instagramUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              title={instagramUrl}
+                              title={`Open Instagram (${instagramFollowers})`}
                               className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors max-w-full truncate"
                             >
                               <FaInstagram size={12} className="shrink-0 text-fuchsia-600" />
-                              {instagramFollowers ? <span className="truncate">{instagramFollowers}</span> : <span className="truncate">Instagram</span>}
+                              <span className="truncate">{instagramFollowers}</span>
                             </a>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 max-w-full truncate">
@@ -663,8 +663,20 @@ function LeadsList() {
                           )
                         )}
 
-                        {(facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl) && (
+                        {((instagramUrl && !instagramFollowers) || facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl) && (
                           <div className="flex items-center flex-wrap gap-1">
+                            {instagramUrl && !instagramFollowers && (
+                              <a
+                                href={instagramUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title={`Open Instagram (${instagramUrl})`}
+                                className="inline-flex items-center p-1 rounded bg-fuchsia-50 text-fuchsia-600 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors"
+                              >
+                                <FaInstagram size={12} />
+                              </a>
+                            )}
                             {facebookUrl && (
                               <a
                                 href={facebookUrl}
@@ -1000,10 +1012,13 @@ function LeadsList() {
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200"
+                            title={instagramFollowers ? `Open Instagram (${instagramFollowers})` : `Open Instagram (${instagramUrl})`}
+                            className={`inline-flex items-center rounded bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 ${
+                              instagramFollowers ? 'gap-1 px-1.5 py-0.5 text-[10px] font-bold' : 'p-1'
+                            }`}
                           >
                             <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
-                            <span>{instagramFollowers || 'Instagram'}</span>
+                            {instagramFollowers ? <span>{instagramFollowers}</span> : null}
                           </a>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
