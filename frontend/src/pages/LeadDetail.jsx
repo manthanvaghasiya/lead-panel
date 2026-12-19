@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo, useContext, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User } from 'lucide-react';
+import { ArrowLeft, Phone, PhoneCall, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User, Lightbulb, Wrench, Check } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
-import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
+import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
@@ -99,6 +99,19 @@ function LeadDetail() {
   const [aiReplyResult, setAiReplyResult] = useState(null);
   const [loadingReply, setLoadingReply] = useState(false);
 
+  // Calling Playbook (IG Followers, Lead Facts, What We Build, Full Call Script)
+  const [editingPlaybook, setEditingPlaybook] = useState(false);
+  const [savingPlaybook, setSavingPlaybook] = useState(false);
+  const [generatingCallingKit, setGeneratingCallingKit] = useState(false);
+  const [scriptLang, setScriptLang] = useState('gujarati'); // 'gujarati' | 'english'
+  const [playbookDraft, setPlaybookDraft] = useState({
+    instagramFollowers: '',
+    leadFacts: '',
+    whatToBuild: '',
+    callScriptEnglish: '',
+    callScriptGujarati: '',
+  });
+
   const generateAiInsight = async (forceRefresh = false) => {
     setLoadingAi(true);
     try {
@@ -144,6 +157,73 @@ function LeadDetail() {
     }
     if (openWhatsAppChat(numbers[0], message)) {
       setWhatsappToastLead(lead);
+    }
+  };
+
+  const defaultCallingKit = useMemo(() => buildDefaultCallingKit(lead), [lead]);
+  const displayLeadFacts = lead?.socials?.leadFacts?.trim() || defaultCallingKit.leadFacts;
+  const displayWhatToBuild = lead?.socials?.whatToBuild?.trim() || defaultCallingKit.whatToBuild;
+  const englishScript = lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim() || defaultCallingKit.callScript;
+  const gujaratiScript = lead?.socials?.callScriptGujarati?.trim() || defaultCallingKit.callScript;
+  const hasSavedEnglish = Boolean(lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim());
+  const hasSavedGujarati = Boolean(lead?.socials?.callScriptGujarati?.trim());
+  const activeScriptTab = scriptLang === 'gujarati' || !hasSavedEnglish ? scriptLang : 'english';
+  const displayCallScript = activeScriptTab === 'gujarati' ? gujaratiScript : englishScript;
+  const displayIgFollowers = lead?.socials?.instagramFollowers && !/unverified|ig blocked|ig link/i.test(lead.socials.instagramFollowers)
+    ? lead.socials.instagramFollowers.trim()
+    : '';
+
+  const openPlaybookEditor = () => {
+    setPlaybookDraft({
+      instagramFollowers: lead?.socials?.instagramFollowers || '',
+      leadFacts: lead?.socials?.leadFacts || defaultCallingKit.leadFacts || '',
+      whatToBuild: lead?.socials?.whatToBuild || defaultCallingKit.whatToBuild || '',
+      callScriptEnglish: lead?.socials?.callScriptEnglish || lead?.socials?.callScript || defaultCallingKit.callScript || '',
+      callScriptGujarati: lead?.socials?.callScriptGujarati || '',
+    });
+    setEditingPlaybook(true);
+  };
+
+  const handleSavePlaybook = async () => {
+    if (savingPlaybook) return;
+    setSavingPlaybook(true);
+    try {
+      const nextSocials = {
+        ...(lead?.socials || {}),
+        instagramFollowers: playbookDraft.instagramFollowers.trim(),
+        leadFacts: playbookDraft.leadFacts.trim(),
+        whatToBuild: playbookDraft.whatToBuild.trim(),
+        callScriptEnglish: playbookDraft.callScriptEnglish.trim(),
+        callScriptGujarati: playbookDraft.callScriptGujarati.trim(),
+        callScript: playbookDraft.callScriptEnglish.trim() || playbookDraft.callScriptGujarati.trim(),
+      };
+      const { data } = await updateLead(id, { socials: nextSocials });
+      setLead(data);
+      setEditingPlaybook(false);
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.message || 'Failed to save calling playbook.');
+    } finally {
+      setSavingPlaybook(false);
+    }
+  };
+
+  const handleGenerateCallingKit = async () => {
+    if (generatingCallingKit) return;
+    setGeneratingCallingKit(true);
+    try {
+      const { data } = await generateLeadCallingKit(id);
+      if (data) setLead(data);
+    } catch (e) {
+      console.error(e);
+      const isRateLimit = e.response?.status === 429 || e.response?.data?.message?.includes('429') || e.response?.data?.message?.includes('quota');
+      if (isRateLimit) {
+        alert('AI rate limit reached — please wait 30 seconds and try again.');
+      } else {
+        alert(e.response?.data?.message || 'Failed to generate AI calling script.');
+      }
+    } finally {
+      setGeneratingCallingKit(false);
     }
   };
 
@@ -480,6 +560,25 @@ function LeadDetail() {
                     </span>
                   </>
                 )}
+                {displayIgFollowers && (
+                  <>
+                    <span className="text-slate-300 hidden sm:inline">•</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
+                      <FaInstagram size={12} className="text-fuchsia-600 shrink-0" />
+                      <span>{displayIgFollowers} Followers</span>
+                    </span>
+                  </>
+                )}
+                {lead.socials?.rating && (
+                  <>
+                    <span className="text-slate-300 hidden sm:inline">•</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
+                      <span>{String(lead.socials.rating).replace(/(\/.*|out of.*)/gi, '').trim()}</span>
+                      {lead.socials?.reviews && <span className="text-amber-600">({lead.socials.reviews})</span>}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -779,13 +878,22 @@ function LeadDetail() {
                     <span className="font-bold text-emerald-800 text-[10px] uppercase tracking-wider flex items-center gap-1">
                       <MessageSquare size={11} className="text-emerald-600" /> Personalized WhatsApp Pitch
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => navigator.clipboard.writeText(lead.socials.whatsappMessage)}
-                      className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-white border border-emerald-200 px-2 py-0.5 rounded transition-colors"
-                    >
-                      Copy
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSendCustomWhatsApp(lead.socials.whatsappMessage)}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-2 py-0.5 rounded transition-colors"
+                      >
+                        <FaWhatsapp size={11} /> Send Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(lead.socials.whatsappMessage)}
+                        className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-white border border-emerald-200 px-2 py-0.5 rounded transition-colors"
+                      >
+                        Copy
+                      </button>
+                    </div>
                   </div>
                   <p className="whitespace-pre-wrap">{lead.socials.whatsappMessage}</p>
                 </div>
@@ -899,8 +1007,223 @@ function LeadDetail() {
 
         </div>
 
-        {/* RIGHT COLUMN: AI & Timeline */}
+        {/* RIGHT COLUMN: Calling Playbook, AI & Timeline */}
         <div className="contents lg:flex lg:flex-col lg:col-span-2 gap-6">
+
+          {/* Calling Playbook: IG Followers, Key Facts, What We Build & Full Call Script */}
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden order-1 lg:order-none">
+            <div className="p-4 sm:p-5 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-indigo-50/50 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-slate-900 flex items-center gap-2 text-base">
+                  <PhoneCall size={17} className="text-indigo-600" />
+                  Call Playbook & Talk Script
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Check followers, key facts, what Webiox can build, and exact words to speak on the call.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!editingPlaybook && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleGenerateCallingKit}
+                      disabled={generatingCallingKit}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-xs transition-colors"
+                    >
+                      <Sparkles size={13} />
+                      {generatingCallingKit ? 'Writing Script...' : '✨ AI Write Script'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openPlaybookEditor}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                    >
+                      <Edit size={12} /> Edit
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {editingPlaybook ? (
+              <div className="p-5 space-y-4 bg-slate-50/60">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      Instagram Followers
+                    </label>
+                    <input
+                      type="text"
+                      value={playbookDraft.instagramFollowers}
+                      onChange={(e) => setPlaybookDraft({ ...playbookDraft, instagramFollowers: e.target.value })}
+                      placeholder="e.g. 18.9K"
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Key Facts to Mention on Call
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={playbookDraft.leadFacts}
+                    onChange={(e) => setPlaybookDraft({ ...playbookDraft, leadFacts: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    What We Can Build For This Lead
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={playbookDraft.whatToBuild}
+                    onChange={(e) => setPlaybookDraft({ ...playbookDraft, whatToBuild: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Call Script (English - VIP Business)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={playbookDraft.callScriptEnglish}
+                    onChange={(e) => setPlaybookDraft({ ...playbookDraft, callScriptEnglish: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Call Script (Gujarati - Businessman)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={playbookDraft.callScriptGujarati}
+                    onChange={(e) => setPlaybookDraft({ ...playbookDraft, callScriptGujarati: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPlaybook(false)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingPlaybook}
+                    onClick={handleSavePlaybook}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    <Check size={13} />
+                    {savingPlaybook ? 'Saving...' : 'Save Playbook'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 space-y-4">
+                {/* Social Followers + Quick Proof Strip */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
+                    <FaInstagram size={13} className="text-fuchsia-600" />
+                    IG Followers: {lead.socials?.instagramFollowers || 'Not checked yet'}
+                  </span>
+                  {lead.socials?.youtubeSubscribers && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">
+                      <FaYoutube size={13} className="text-red-600" />
+                      YouTube: {lead.socials.youtubeSubscribers}
+                    </span>
+                  )}
+                  {lead.socials?.rating && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      <Star size={12} className="fill-amber-400 text-amber-500" />
+                      {String(lead.socials.rating).replace(/(\/.*|out of.*)/gi, '').trim()}★ ({lead.socials?.reviews || '0'} reviews)
+                    </span>
+                  )}
+                </div>
+
+                {/* Facts & What We Build side by side */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-amber-50/50 border border-amber-200/80 rounded-xl p-3.5">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5 mb-2">
+                      <Lightbulb size={13} className="text-amber-600" /> Key Facts to Catch Attention
+                      {!lead.socials?.leadFacts && (
+                        <span className="text-[9px] font-semibold bg-white text-amber-700 border border-amber-200 px-1.5 py-0.2 rounded">Auto</span>
+                      )}
+                    </h4>
+                    <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      {displayLeadFacts || 'No facts recorded yet — click Edit or AI Write Script.'}
+                    </p>
+                  </div>
+
+                  <div className="bg-indigo-50/50 border border-indigo-200/80 rounded-xl p-3.5">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5 mb-2">
+                      <Wrench size={13} className="text-indigo-600" /> What We Build For This Lead
+                      {!lead.socials?.whatToBuild && (
+                        <span className="text-[9px] font-semibold bg-white text-indigo-700 border border-indigo-200 px-1.5 py-0.2 rounded">Auto</span>
+                      )}
+                    </h4>
+                    <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      {displayWhatToBuild}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Full Call Script with Language Tabs */}
+                <div className="bg-slate-900 text-slate-100 rounded-xl p-4 border border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                        <PhoneCall size={13} /> Full Call Script
+                      </h4>
+                      <div className="inline-flex bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                        <button
+                          type="button"
+                          onClick={() => setScriptLang('gujarati')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                            activeScriptTab === 'gujarati'
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          Gujarati (Businessman)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setScriptLang('english')}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                            activeScriptTab === 'english'
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          English (VIP Business)
+                        </button>
+                      </div>
+                      {((activeScriptTab === 'gujarati' && !hasSavedGujarati) || (activeScriptTab === 'english' && !hasSavedEnglish)) && (
+                        <span className="text-[9px] font-semibold bg-white/10 text-slate-300 px-1.5 py-0.5 rounded">Smart Script</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard.writeText(displayCallScript)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 rounded-lg transition-colors"
+                    >
+                      <Copy size={11} /> Copy Script
+                    </button>
+                  </div>
+                  <p className="text-xs sm:text-[13px] text-slate-100 whitespace-pre-wrap leading-relaxed">
+                    {displayCallScript}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
           
           {/* AI Insight Section */}
           <div className="bg-gradient-to-br from-indigo-900 to-slate-900 rounded-xl shadow-lg border border-indigo-500/20 overflow-hidden relative order-4 lg:order-none">

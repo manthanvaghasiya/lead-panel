@@ -210,3 +210,65 @@ export const getCleanOwnerName = (ownerName) => {
   if (!trimmed || /^(n\/a|na|none|-|—)$/i.test(trimmed)) return '';
   return trimmed;
 };
+
+export const buildDefaultCallingKit = (lead) => {
+  if (!lead) {
+    return { leadFacts: '', whatToBuild: '', callScript: '', matchedLinks: [] };
+  }
+  const owner = getCleanOwnerName(lead.ownerName) || `${lead.name || 'sir'} team`;
+  const bizName = lead.name || 'your business';
+  const category = lead.businessType || 'business';
+  const city = lead.city || 'your city';
+  const rating = lead.socials?.rating ? `${String(lead.socials.rating).replace(/(\/.*|out of.*)/gi, '').trim()}★` : '';
+  const reviews = lead.socials?.reviews ? `${lead.socials.reviews} reviews` : '';
+  const rawIg = lead.socials?.instagramFollowers ? String(lead.socials.instagramFollowers).trim() : '';
+  const igFollowers = rawIg && !/unverified|ig blocked|ig link/i.test(rawIg) ? rawIg : '';
+  const summary = lead.socials?.summary ? String(lead.socials.summary).trim() : '';
+  const hasRealSite = Boolean(lead.website && !/carshops\.app|grexa\.site|sites\.google\.com|wa\.me/i.test(lead.website));
+
+  const portfolioMatch = getMatchingPortfolioLinks(lead.businessType, lead.source, summary);
+  const sampleLinks = (portfolioMatch.links || []).slice(0, 2);
+  const ownWork = sampleLinks.filter((l) => l.isOwn).map((l) => `${l.title}: ${l.url}`);
+  const refWork = sampleLinks.filter((l) => !l.isOwn).map((l) => `${l.title} (sample): ${l.url}`);
+
+  const factLines = [];
+  if (rating || reviews) factLines.push(`• Google Proof: ${[rating, reviews].filter(Boolean).join(' • ')} in ${city}`);
+  if (igFollowers) factLines.push(`• Instagram Audience: ${igFollowers} followers`);
+  else if (lead.socials?.youtubeSubscribers) factLines.push(`• YouTube Audience: ${lead.socials.youtubeSubscribers} subscribers`);
+  if (!hasRealSite) {
+    factLines.push(
+      lead.website
+        ? `• Current Link Gap: Relying on ${lead.website} instead of own branded domain`
+        : '• Website Gap: No standalone website — inquiries depend on manual calls/DMs'
+    );
+  }
+  if (summary) factLines.push(`• Angle: ${summary}`);
+
+  const buildParts = [];
+  if (/car|auto|motor|self.?drive|rental/i.test(category)) {
+    buildParts.push(`Custom Next.js Car Website + Live Stock/Fleet Availability + EMI/Date Booking + WhatsApp CRM for ${bizName}.`);
+  } else if (/astro|tarot|vastu|jyotish|numerolog/i.test(category)) {
+    buildParts.push(`Paid Consultation Portal with Calendar Slot Booking, Razorpay/UPI Checkout & Automated WhatsApp Reminders for ${bizName}.`);
+  } else if (/wedding|banquet|event|bridal|saree|ethnic|decor/i.test(category)) {
+    buildParts.push(`High-Trust Showcase / Lookbook Website + Date & Budget Qualifier + WhatsApp Inquiry CRM for ${bizName}.`);
+  } else {
+    buildParts.push(`Fast Mobile-First Business Website + Instant Inquiry/Booking Flow + WhatsApp CRM (${portfolioMatch.categoryLabel}) for ${bizName}.`);
+  }
+  if (ownWork.length > 0) buildParts.push(`Our Live Work: ${ownWork.join(' | ')}`);
+  if (refWork.length > 0) buildParts.push(`Design Reference: ${refWork.join(' | ')}`);
+
+  const proofHook = [rating && `${rating} rating`, reviews && `${reviews}`, igFollowers && `${igFollowers} IG followers`].filter(Boolean).join(', ');
+  const scriptLines = [
+    `1. OPENER (10s): "Namaste ${owner}, main Manthan bol raha hoon Webiox Digital Solution (${portfolioMatch.agencyUrl}) se. Maine Google pe ${bizName}${proofHook ? ` dekha (${proofHook})` : ' dekha'} — kaafi strong response hai ${city} mein."`,
+    `2. PROBLEM / GAP (15s): "${!hasRealSite ? 'Dekha ki abhi aapke paas apni khud ki standalone website nahi hai — log har baar call ya Instagram DM pe basic details poochte honge.' : 'Aapki website ko fast mobile inquiry + WhatsApp CRM ke saath upgrade karke zyada direct leads convert ho sakti hain.'}"`,
+    `3. WHAT WE BUILD (20s): "${buildParts[0]}${ownWork.length ? ` Humne ${ownWork[0]} jaisa live system banaya hai.` : ''}"`,
+    `4. WHATSAPP DEMO CLOSE: "Sir main abhi aapko WhatsApp pe 2-minute live demo link bhej doon? Aaram se dekh lijiye, pasand aaye toh kal chhota call kar lenge."`,
+  ];
+
+  return {
+    leadFacts: factLines.join('\n'),
+    whatToBuild: buildParts.join('\n'),
+    callScript: scriptLines.join('\n\n'),
+    matchedLinks: sampleLinks,
+  };
+};

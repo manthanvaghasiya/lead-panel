@@ -242,6 +242,11 @@ function buildBulkLeadDocument(lead, reqUser) {
       reviews: trimOptional(s.reviews ?? lead.reviews, 20),
       summary: trimOptional(s.summary ?? lead.summary, 1000),
       whatsappMessage: trimOptional(s.whatsappMessage ?? lead.whatsappMessage, 1000),
+      leadFacts: trimOptional(s.leadFacts ?? lead.leadFacts, 1500),
+      whatToBuild: trimOptional(s.whatToBuild ?? lead.whatToBuild, 1500),
+      callScript: trimOptional(s.callScript ?? lead.callScript, 4000),
+      callScriptEnglish: trimOptional(s.callScriptEnglish ?? lead.callScriptEnglish, 4000),
+      callScriptGujarati: trimOptional(s.callScriptGujarati ?? lead.callScriptGujarati, 4000),
       hours: trimOptional(s.hours ?? lead.hours, 200),
       emails: encryptedEmails,
     },
@@ -774,6 +779,8 @@ Lead Profile:
 - Google Rating & Reviews: ${lead.socials?.rating || '-'}★ (${lead.socials?.reviews || '0'} reviews)
 - Instagram: ${lead.socials?.instagram || 'None'} | IG Followers: ${lead.socials?.instagramFollowers || '-'} | YT Subs: ${lead.socials?.youtubeSubscribers || '-'}
 - Research Pitch Note: ${lead.socials?.summary || 'None'}
+- Lead Key Facts: ${lead.socials?.leadFacts || 'None'}
+- Planned Build Scope: ${lead.socials?.whatToBuild || 'None'}
 - Call History:
 ${formattedLogs || 'No calls logged yet.'}
 
@@ -869,6 +876,88 @@ Return ONE JSON object:
   } catch (err) {
     console.error('[AI-REPLY] Error:', err.message);
     res.status(err.status === 429 ? 429 : 500).json({ message: 'Failed to draft AI reply.' });
+  }
+});
+
+// AI Calling Kit (generates Lead Facts, What We Build, and Full Call Script & saves to lead.socials)
+router.post('/:id/ai-calling-kit', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Invalid lead ID format.' });
+    }
+
+    const departmentFilter = getDepartmentFilter(req);
+    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter });
+    if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
+
+    const settingsDoc = await getCachedSettingsDoc();
+    const portfolioMatch = getMatchingPortfolioLinks(
+      settingsDoc?.portfolioLibrary,
+      lead.businessType,
+      lead.source,
+      lead.socials?.summary
+    );
+
+    const linksText = portfolioMatch.links
+      .slice(0, 4)
+      .map(l => `- ${l.title}: ${l.url} (${l.isOwn ? 'our live client project' : 'live design reference'})`)
+      .join('\n');
+
+    const result = await callGeminiWithRetry(async genAI => {
+      const model = genAI.getGenerativeModel({
+        model: 'gemini-2.5-flash',
+        generationConfig: { responseMimeType: 'application/json' },
+      });
+      const prompt = `You are Manthan at Webiox Digital Solution (${portfolioMatch.agencyUrl}).
+Generate a complete, ultra-practical cold-calling kit for this business lead so Manthan can glance at it on screen while calling and speak naturally with high conversion.
+
+Lead Details:
+- Business Name: ${lead.name}
+- Owner / Contact: ${lead.ownerName || 'Owner / Team'}
+- Category: ${lead.businessType || 'Business'}
+- City: ${lead.city || 'India'}
+- Google Rating & Reviews: ${lead.socials?.rating || '-'}★ (${lead.socials?.reviews || '0'} reviews)
+- Instagram: ${lead.socials?.instagram || 'None'} | IG Followers: ${lead.socials?.instagramFollowers || 'Not listed'}
+- YouTube Subs: ${lead.socials?.youtubeSubscribers || 'None'}
+- Current Website: ${lead.website || 'None / No standalone website'}
+- Existing Pitch Note: ${lead.socials?.summary || 'None'}
+
+Relevant Webiox Demo / Reference Links (${portfolioMatch.categoryLabel}):
+${linksText || `- ${portfolioMatch.agencyUrl}`}
+
+Return ONE valid JSON object with these exact 4 keys:
+{
+  "leadFacts": "3-4 crisp bullet facts about this business to catch their attention on the call (reviews, rating, IG/YT presence, website gap, local strength).",
+  "whatToBuild": "Specific Webiox deliverable we can build for this business (features + how it solves their manual DM/call bottleneck + 1-2 matching URLs).",
+  "callScriptEnglish": "Full word-for-word English VIP business script structured as [VIP OPEN], [AUTHORITY HOOK], [ROI GAP], [TECH ASSET], [PROOF], [LOW-FRICTION CLOSE].",
+  "callScriptGujarati": "Full word-for-word Gujarati (in clean Roman Gujarati like 'Namaste ... kem cho?') businessman script structured as [TRUST OPEN], [LOCAL HOOK], [DHANDHO PROBLEM], [SEEDHU SOLUTION], [LOCAL PROOF], [EASY CLOSE]."
+}
+
+Rules:
+- Only call links labeled 'our live client project' our own work; call 'live design reference' links sample/reference designs.
+- Do NOT put placeholder brackets like [Name] or [Your Name]; use Manthan / Webiox and the lead's real details.`;
+      return await model.generateContent(prompt);
+    });
+
+    const parsed = parseGeminiJsonResponse(result.response.text());
+    lead.socials = lead.socials || {};
+    if (parsed.leadFacts) lead.socials.leadFacts = cleanExtractedStr(parsed.leadFacts, 1500);
+    if (parsed.whatToBuild) lead.socials.whatToBuild = cleanExtractedStr(parsed.whatToBuild, 1500);
+    if (parsed.callScriptEnglish) {
+      lead.socials.callScriptEnglish = cleanExtractedStr(parsed.callScriptEnglish, 4000);
+      lead.socials.callScript = lead.socials.callScript || lead.socials.callScriptEnglish;
+    } else if (parsed.callScript) {
+      lead.socials.callScript = cleanExtractedStr(parsed.callScript, 4000);
+    }
+    if (parsed.callScriptGujarati) {
+      lead.socials.callScriptGujarati = cleanExtractedStr(parsed.callScriptGujarati, 4000);
+    }
+
+    await lead.save();
+    res.json(sanitizeOutput(Lead.formatPlainForRole(lead.toObject(), req.user?.role || 'agent')));
+  } catch (err) {
+    console.error('[AI-CALLING-KIT] Error:', err.message);
+    res.status(err.status === 429 ? 429 : 500).json({ message: 'Failed to generate calling script.' });
   }
 });
 

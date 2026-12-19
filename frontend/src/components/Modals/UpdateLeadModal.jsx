@@ -36,6 +36,11 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
       instagramFollowers: lead?.socials?.instagramFollowers || '',
       facebookFollowers: lead?.socials?.facebookFollowers || '',
       youtubeSubscribers: lead?.socials?.youtubeSubscribers || '',
+      leadFacts: lead?.socials?.leadFacts || '',
+      whatToBuild: lead?.socials?.whatToBuild || '',
+      callScript: lead?.socials?.callScript || '',
+      callScriptEnglish: lead?.socials?.callScriptEnglish || '',
+      callScriptGujarati: lead?.socials?.callScriptGujarati || '',
       platforms: lead?.socials?.platforms || []
     }
   });
@@ -82,6 +87,11 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
           instagramFollowers: lead.socials?.instagramFollowers || '',
           facebookFollowers: lead.socials?.facebookFollowers || '',
           youtubeSubscribers: lead.socials?.youtubeSubscribers || '',
+          leadFacts: lead.socials?.leadFacts || '',
+          whatToBuild: lead.socials?.whatToBuild || '',
+          callScript: lead.socials?.callScript || '',
+          callScriptEnglish: lead.socials?.callScriptEnglish || '',
+          callScriptGujarati: lead.socials?.callScriptGujarati || '',
           platforms: lead.socials?.platforms || []
         }
       });
@@ -491,6 +501,66 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
                     value={formData.socials.youtube} 
                     onChange={e => setFormData({...formData, socials: {...formData.socials, youtube: e.target.value}})} 
                     placeholder="URL or channel" 
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Instagram Followers</label>
+                  <input 
+                    type="text" 
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none" 
+                    value={formData.socials.instagramFollowers} 
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, instagramFollowers: e.target.value}})} 
+                    placeholder="e.g. 18.9K" 
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">YouTube Subscribers</label>
+                  <input 
+                    type="text" 
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none" 
+                    value={formData.socials.youtubeSubscribers} 
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, youtubeSubscribers: e.target.value}})} 
+                    placeholder="e.g. 5.09K" 
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Key Facts on Lead</label>
+                  <textarea
+                    rows={2}
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none"
+                    value={formData.socials.leadFacts}
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, leadFacts: e.target.value}})}
+                    placeholder="Facts to catch attention on the call (reviews, IG followers, gaps)"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">What We Build For Lead</label>
+                  <textarea
+                    rows={2}
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none"
+                    value={formData.socials.whatToBuild}
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, whatToBuild: e.target.value}})}
+                    placeholder="Specific website / booking portal / WhatsApp CRM we can build"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Call Script (English - VIP Business)</label>
+                  <textarea
+                    rows={3}
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none"
+                    value={formData.socials.callScriptEnglish || formData.socials.callScript}
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, callScriptEnglish: e.target.value, callScript: e.target.value}})}
+                    placeholder="Word-for-word English VIP business call script"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Call Script (Gujarati - Businessman)</label>
+                  <textarea
+                    rows={3}
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none"
+                    value={formData.socials.callScriptGujarati}
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, callScriptGujarati: e.target.value}})}
+                    placeholder="Word-for-word Gujarati businessman call script"
                   />
                 </div>
                 <div className="sm:col-span-2">

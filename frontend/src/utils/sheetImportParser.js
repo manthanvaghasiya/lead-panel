@@ -21,6 +21,11 @@ export const IMPORT_DB_FIELDS = [
   { key: 'youtubeSubscribers', label: 'YouTube Subs', icon: '▶️' },
   { key: 'summary', label: 'Pitch Angle / Summary', icon: '📝' },
   { key: 'whatsappMessage', label: 'WhatsApp Message / URL', icon: '💚' },
+  { key: 'leadFacts', label: 'Lead Facts / Hook', icon: '📌' },
+  { key: 'whatToBuild', label: 'What We Build For Lead', icon: '🛠️' },
+  { key: 'callScriptEnglish', label: 'Call Script (English - VIP Business)', icon: '🇬🇧' },
+  { key: 'callScriptGujarati', label: 'Call Script (Gujarati - Businessman)', icon: '🇮🇳' },
+  { key: 'callScript', label: 'Full Call Script (Single Column)', icon: '📞' },
   { key: 'emails', label: 'Email', icon: '✉️' },
   { key: 'tags', label: 'Tags', icon: '🏷️' },
 ];
@@ -41,6 +46,11 @@ const GEMINI_SHEET_FALLBACK_HEADERS = [
   'Website Status',
   'Status',
   'Cold-Call / Pitch Angle',
+  'First WhatsApp Message',
+  'Lead Facts / Hook',
+  'What We Build',
+  'Call Script (English - VIP Business)',
+  'Call Script (Gujarati - Businessman)',
 ];
 
 const HEADER_RULES = {
@@ -59,15 +69,33 @@ const HEADER_RULES = {
   rating: ['google rating & reviews', 'google rating', 'review_rating', 'rating', 'score'],
   reviews: ['total reviews', 'review_count', 'reviews', 'review count'],
   instagram: ['instagram url', 'instagram', 'ig url', 'ig link'],
-  instagramFollowers: ['ig followers', 'instagram followers', 'followers'],
+  instagramFollowers: ['ig followers', 'instagram followers', 'instagram follower', 'ig follower', 'followers'],
   youtubeSubscribers: ['youtube subs', 'yt subs', 'youtube subscribers'],
   summary: ['cold-call / pitch angle', 'pitch angle', 'summary', 'pitch', 'notes', 'description', 'descriptions'],
-  whatsappMessage: ['whatsapp message', 'wa message', 'whatsapp link', 'whatsapp', 'wa link'],
+  whatsappMessage: [
+    'first whatsapp message',
+    'first message',
+    'custom message',
+    'opening message',
+    'intro message',
+    'whatsapp pitch',
+    'wa pitch',
+    'whatsapp message',
+    'wa message',
+    'whatsapp link',
+    'whatsapp',
+    'wa link',
+  ],
+  leadFacts: ['lead facts / hook', 'lead facts', 'key facts', 'facts on lead', 'facts', 'fact', 'talking hooks', 'hooks'],
+  whatToBuild: ['what we build', 'what to build', 'build for lead', 'recommended build', 'build scope', 'solution to build', 'deliverables'],
+  callScriptEnglish: ['call script (english - vip business)', 'call script (english)', 'english call script', 'english script', 'vip script'],
+  callScriptGujarati: ['call script (gujarati - businessman)', 'call script (gujarati)', 'gujarati call script', 'gujarati script'],
+  callScript: ['full call script', 'call script', 'phone script', 'calling script', 'how to talk in call', 'talk script', 'explain script', 'script'],
   emails: ['emails', 'email'],
   tags: ['tags', 'tag'],
 };
 
-const HEADER_HINT_REGEX = /\b(business|name|mobile|phone|city|category|status|priority|rating|whatsapp|email|instagram|maps|pitch|owner|title)\b/i;
+const HEADER_HINT_REGEX = /\b(business|name|mobile|phone|city|category|status|priority|rating|whatsapp|email|instagram|follower|maps|pitch|owner|title|fact|build|script)\b/i;
 const GENERIC_LINK_LABELS = /^(open whatsapp|whatsapp|open|click|link|url|view|instagram|ig|maps?|open map)$/i;
 const SUMMARY_ROW_REGEX = /^(summary\s*metric|total\s*leads|top\s*priority\s*leads|high\s*priority\s*leads|surat\s*leads|gujarat.*leads)$/i;
 
@@ -106,31 +134,54 @@ export function matrixToTableResult(rawMatrix) {
   );
   if (matrix.length === 0) return { headers: [], rows: [] };
 
+  const isLikelyHeaderRow = (cells, minHints = 1) => {
+    const rowStr = cells.map((c) => String(c ?? '').trim());
+    const joined = rowStr.join(' ');
+    if (/(\+?91[\s-]?)?\d{10}/.test(joined)) return false;
+    const hintCount = rowStr.reduce((acc, cell) => acc + (HEADER_HINT_REGEX.test(cell) ? 1 : 0), 0);
+    return hintCount >= minHints;
+  };
+
+  let headerRowIdx = -1;
+  for (let i = 0; i < Math.min(3, matrix.length); i++) {
+    if (isLikelyHeaderRow(matrix[i], i === 0 ? 1 : 2)) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+
   const firstRow = matrix[0].map((c) => String(c ?? '').trim());
-  const firstRowJoined = firstRow.join(' ');
-  const looksLikeHeader =
-    firstRow.some((cell) => HEADER_HINT_REGEX.test(cell)) && !/(\+?91[\s-]?)?\d{10}/.test(firstRowJoined);
 
   let headers;
   let dataMatrix;
 
-  if (looksLikeHeader) {
+  if (headerRowIdx >= 0) {
+    const headerCells = matrix[headerRowIdx].map((c) => String(c ?? '').trim());
     const seen = new Map();
-    headers = firstRow.map((cell, idx) => {
+    headers = headerCells.map((cell, idx) => {
       const base = cell || `Column ${idx + 1}`;
       const count = seen.get(base) || 0;
       seen.set(base, count + 1);
       return count > 0 ? `${base} (${count + 1})` : base;
     });
-    dataMatrix = matrix.slice(1);
+    dataMatrix = matrix.slice(headerRowIdx + 1);
   } else if (
-    firstRow.length === 15 &&
+    (firstRow.length >= 15 && firstRow.length <= 21) &&
     (/^\d+$/.test(firstRow[0]) || /top priority|high|warm|hot/i.test(firstRow[1] || ''))
   ) {
-    headers = GEMINI_SHEET_FALLBACK_HEADERS;
+    headers = GEMINI_SHEET_FALLBACK_HEADERS.slice(0, firstRow.length);
+    while (headers.length < firstRow.length) {
+      headers.push(`Column ${headers.length + 1}`);
+    }
     dataMatrix = matrix;
-  } else if (firstRow.length === 14 && /top priority|high|warm|hot/i.test(firstRow[0] || '')) {
-    headers = GEMINI_SHEET_FALLBACK_HEADERS.slice(1);
+  } else if (
+    (firstRow.length >= 14 && firstRow.length <= 20) &&
+    /top priority|high|warm|hot/i.test(firstRow[0] || '')
+  ) {
+    headers = GEMINI_SHEET_FALLBACK_HEADERS.slice(1, firstRow.length + 1);
+    while (headers.length < firstRow.length) {
+      headers.push(`Column ${headers.length + 1}`);
+    }
     dataMatrix = matrix;
   } else {
     headers = firstRow.map((_, idx) => `Column ${idx + 1}`);
@@ -263,21 +314,27 @@ export function parsePastedTableText(rawText) {
   }
 
   const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  const pipeLines = lines.filter((l) => (l.match(/\|/g) || []).length >= 2);
-  if (pipeLines.length >= 2 && pipeLines.length >= lines.length * 0.7) {
-    const cleanLines = pipeLines.filter(
-      (l) => !/^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(l.trim())
-    );
-    if (cleanLines.length >= 2) {
-      const matrix = cleanLines.map((line) => splitMarkdownRow(line));
-      return matrixToTableResult(matrix);
+  const hasTabs = lines.slice(0, 5).some((l) => (l.match(/\t/g) || []).length >= 2);
+
+  if (!hasTabs) {
+    const pipeLines = lines.filter((l) => {
+      const t = l.trim();
+      return (t.match(/\|/g) || []).length >= 2 && (t.startsWith('|') || /^[^,\t]+\|[^,\t]+\|/.test(t));
+    });
+    if (pipeLines.length >= 2 && pipeLines.length >= lines.length * 0.7) {
+      const cleanLines = pipeLines.filter(
+        (l) => !/^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(l.trim())
+      );
+      if (cleanLines.length >= 2) {
+        const matrix = cleanLines.map((line) => splitMarkdownRow(line));
+        return matrixToTableResult(matrix);
+      }
     }
   }
 
-  const firstLineTabs = (lines[0]?.match(/\t/g) || []).length;
   const parsedRaw = Papa.parse(trimmed, {
     header: false,
-    delimiter: firstLineTabs >= 2 ? '\t' : '',
+    delimiter: hasTabs ? '\t' : '',
     skipEmptyLines: 'greedy',
   });
 
@@ -459,7 +516,18 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
   const source = getVal('source') || options.defaultSource || 'Website';
   const status = getVal('status') || options.defaultStatus || 'Pending';
 
-  const extractedWaMessage = extractWhatsAppMessageValue(getVal('whatsappMessage'));
+  let extractedWaMessage = extractWhatsAppMessageValue(getVal('whatsappMessage'));
+  if (!extractedWaMessage) {
+    for (const [colKey, colVal] of Object.entries(row)) {
+      if (colKey !== mapping.whatsappMessage && /(whatsapp|wa\b|first.*message)/i.test(colKey)) {
+        const candidate = extractWhatsAppMessageValue(colVal);
+        if (candidate) {
+          extractedWaMessage = candidate;
+          break;
+        }
+      }
+    }
+  }
   const hasExplicitWa = Boolean(extractedWaMessage);
   let whatsappMessage = extractedWaMessage;
   if (!whatsappMessage && options.autoGenerateWhatsAppPitch) {
@@ -500,6 +568,11 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
       youtubeSubscribers,
       summary,
       whatsappMessage,
+      leadFacts: getVal('leadFacts'),
+      whatToBuild: getVal('whatToBuild'),
+      callScript: getVal('callScript') || getVal('callScriptEnglish') || getVal('callScriptGujarati'),
+      callScriptEnglish: getVal('callScriptEnglish'),
+      callScriptGujarati: getVal('callScriptGujarati'),
       emails: getVal('emails'),
     },
     _previewMeta: {
@@ -541,5 +614,9 @@ export function getCapturedFieldCoverage(leads = []) {
     { label: 'Website Status', count: count((l) => Boolean(l.website || l._previewMeta?.rawWebsiteStatus)), total },
     { label: 'Pitch Angle', count: count((l) => Boolean(l.socials?.summary)), total },
     { label: 'WhatsApp Pitch', count: count((l) => Boolean(l.socials?.whatsappMessage)), total },
+    { label: 'Lead Facts', count: count((l) => Boolean(l.socials?.leadFacts)), total },
+    { label: 'What We Build', count: count((l) => Boolean(l.socials?.whatToBuild)), total },
+    { label: 'Script (English)', count: count((l) => Boolean(l.socials?.callScriptEnglish || l.socials?.callScript)), total },
+    { label: 'Script (Gujarati)', count: count((l) => Boolean(l.socials?.callScriptGujarati)), total },
   ].filter((item) => item.count > 0 || item.label === 'Name' || item.label === 'Mobile');
 }

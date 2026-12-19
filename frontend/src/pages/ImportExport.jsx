@@ -340,6 +340,10 @@ function ImportExport() {
         Reviews: lead.socials?.reviews || '',
         'Pitch Angle': lead.socials?.summary || '',
         'WhatsApp Pitch': lead.socials?.whatsappMessage || '',
+        'Lead Facts': lead.socials?.leadFacts || '',
+        'What We Build': lead.socials?.whatToBuild || '',
+        'Call Script (English VIP)': lead.socials?.callScriptEnglish || lead.socials?.callScript || '',
+        'Call Script (Gujarati)': lead.socials?.callScriptGujarati || '',
         'Created At': new Date(lead.createdAt).toLocaleDateString(),
         'Last Note': lead.callLogs?.length > 0 ? lead.callLogs[lead.callLogs.length - 1].note : '',
       }));
@@ -586,7 +590,7 @@ function ImportExport() {
                         </span>
                       </div>
                       <div className="overflow-x-auto overflow-y-auto max-h-[440px]">
-                        <table className="w-full text-left text-xs border-collapse min-w-[1650px]">
+                        <table className="w-full text-left text-xs border-collapse min-w-[2150px]">
                           <thead className="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider text-[10px] sticky top-0 z-20 border-b border-slate-200">
                             <tr>
                               <th className="p-2.5 w-10 sticky left-0 bg-slate-100 z-30">#</th>
@@ -602,8 +606,12 @@ function ImportExport() {
                               <th className="p-2.5 min-w-[110px]">Google Maps</th>
                               <th className="p-2.5 min-w-[120px]">Website Status</th>
                               <th className="p-2.5 min-w-[90px]">Status</th>
-                              <th className="p-2.5 min-w-[230px]">Cold-Call / Pitch Angle</th>
-                              <th className="p-2.5 min-w-[260px]">WhatsApp Message</th>
+                              <th className="p-2.5 min-w-[220px]">Cold-Call / Pitch Angle</th>
+                              <th className="p-2.5 min-w-[240px]">WhatsApp Message</th>
+                              <th className="p-2.5 min-w-[200px]">Lead Facts / Hook</th>
+                              <th className="p-2.5 min-w-[200px]">What We Build</th>
+                              <th className="p-2.5 min-w-[240px]">Script (English VIP)</th>
+                              <th className="p-2.5 min-w-[240px]">Script (Gujarati)</th>
                               <th className="p-2.5 min-w-[140px]">Origin / Ask For</th>
                             </tr>
                           </thead>
@@ -703,6 +711,18 @@ function ImportExport() {
                                       <p className="text-[11px] text-slate-600 line-clamp-2">{item.socials.whatsappMessage}</p>
                                     </div>
                                   ) : '-'}
+                                </td>
+                                <td className="p-2.5 max-w-[210px]">
+                                  <p className="text-[11px] text-slate-600 line-clamp-2 whitespace-pre-wrap">{item.socials?.leadFacts || '-'}</p>
+                                </td>
+                                <td className="p-2.5 max-w-[210px]">
+                                  <p className="text-[11px] text-slate-600 line-clamp-2 whitespace-pre-wrap">{item.socials?.whatToBuild || '-'}</p>
+                                </td>
+                                <td className="p-2.5 max-w-[240px]">
+                                  <p className="text-[11px] text-slate-600 line-clamp-2 whitespace-pre-wrap">{item.socials?.callScriptEnglish || item.socials?.callScript || '-'}</p>
+                                </td>
+                                <td className="p-2.5 max-w-[240px]">
+                                  <p className="text-[11px] text-slate-600 line-clamp-2 whitespace-pre-wrap">{item.socials?.callScriptGujarati || '-'}</p>
                                 </td>
                                 <td className="p-2.5 whitespace-nowrap">
                                   <div className="font-semibold text-indigo-700 text-[11px]">{item.leadOrigin || '-'}</div>

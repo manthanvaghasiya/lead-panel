@@ -240,6 +240,12 @@ export const getLeadAiInsight = (id, refresh = false) =>
 export const generateLeadAiReply = (id, clientReply) =>
   apiClient.post(`/leads/${id}/ai-reply`, { clientReply });
 
+export const generateLeadCallingKit = async (id) => {
+  const res = await apiClient.post(`/leads/${id}/ai-calling-kit`);
+  if (res.data?._id) patchLeadInCache(res.data);
+  return res;
+};
+
 export const autoCleanLead = async (id) => {
   const res = await apiClient.post(`/leads/${id}/auto-clean`);
   patchLeadInCache(res.data);
