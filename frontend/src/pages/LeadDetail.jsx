@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy } from 'lucide-react';
-import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin } from 'react-icons/fa';
-import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById } from '../api/apiClient';
+import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight } from 'lucide-react';
+import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
+import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
+import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
+import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 
 const UpdateLeadModal = lazy(() => import('../components/Modals/UpdateLeadModal'));
 
@@ -51,6 +53,7 @@ function LeadDetail() {
   const [tagInput, setTagInput] = useState('');
 
   const [contactActionType, setContactActionType] = useState(null);
+  const [whatsappToastLead, setWhatsappToastLead] = useState(null);
 
   useScrollRestore('main-scroll-container', loading);
 
@@ -86,13 +89,18 @@ function LeadDetail() {
   };
 
   // AI Insight State
-  const [aiInsight, setAiInsight] = useState(null);
+  const [aiInsight, setAiInsight] = useState(() => (cachedMatch?.lastAiInsight?.summary ? cachedMatch.lastAiInsight : null));
   const [loadingAi, setLoadingAi] = useState(false);
 
-  const generateAiInsight = async () => {
+  // AI Reply Helper State
+  const [clientReplyText, setClientReplyText] = useState('');
+  const [aiReplyResult, setAiReplyResult] = useState(null);
+  const [loadingReply, setLoadingReply] = useState(false);
+
+  const generateAiInsight = async (forceRefresh = false) => {
     setLoadingAi(true);
     try {
-      const { data } = await getLeadAiInsight(id);
+      const { data } = await getLeadAiInsight(id, forceRefresh);
       setAiInsight(data);
     } catch (e) {
       console.error(e);
@@ -104,6 +112,36 @@ function LeadDetail() {
       }
     } finally {
       setLoadingAi(false);
+    }
+  };
+
+  const handleGenerateAiReply = async () => {
+    if (!clientReplyText.trim() || loadingReply) return;
+    setLoadingReply(true);
+    try {
+      const { data } = await generateLeadAiReply(id, clientReplyText.trim());
+      setAiReplyResult(data);
+    } catch (e) {
+      console.error(e);
+      const isRateLimit = e.response?.status === 429 || e.response?.data?.message?.includes('429') || e.response?.data?.message?.includes('quota');
+      if (isRateLimit) {
+        alert('AI rate limit reached — please wait a few seconds and try again.');
+      } else {
+        alert(e.response?.data?.message || 'Failed to draft reply.');
+      }
+    } finally {
+      setLoadingReply(false);
+    }
+  };
+
+  const handleSendCustomWhatsApp = (message) => {
+    const numbers = extractMobileNumbers(lead?.mobile);
+    if (numbers.length === 0) {
+      alert('No valid mobile number found.');
+      return;
+    }
+    if (openWhatsAppChat(numbers[0], message)) {
+      setWhatsappToastLead(lead);
     }
   };
 
@@ -131,8 +169,13 @@ function LeadDetail() {
       setLead(freshCached);
       setLogType(freshCached.type || 'Cold');
       setLogStatus(freshCached.status || 'Pending');
+      setAiInsight(freshCached.lastAiInsight?.summary ? freshCached.lastAiInsight : null);
       setLoading(false);
+    } else {
+      setAiInsight(null);
     }
+    setAiReplyResult(null);
+    setClientReplyText('');
     fetchLead(Boolean(freshCached));
 
     let lastFetchAt = Date.now();
@@ -165,6 +208,9 @@ function LeadDetail() {
       setLead(data);
       setLogType(data.type || 'Cold');
       setLogStatus(data.status || 'Pending');
+      if (data.lastAiInsight?.summary) {
+        setAiInsight(data.lastAiInsight);
+      }
       
       if (data.followupDate) {
         const d = new Date(data.followupDate);
@@ -227,11 +273,27 @@ function LeadDetail() {
       setContactActionType(type);
     } else if (numbers.length === 1) {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
+      if (type === 'whatsapp') {
+        if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
+          setWhatsappToastLead(lead);
+        }
+      }
     } else {
       alert('No valid mobile number found.');
     }
   };
+
+  const nextLeadCandidate = useMemo(() => {
+    const cached = getCachedLeads() || [];
+    const activePool = cached.filter((l) => {
+      const lid = String(l._id || l.id || '');
+      const statusLower = String(l.status || '').toLowerCase();
+      return lid && lid !== String(id) && !l.isOldData && statusLower !== 'won' && statusLower !== 'lost' && statusLower !== 'permanently lost';
+    });
+    if (activePool.length === 0) return null;
+    const newFirst = activePool.find((l) => String(l.status || '').toLowerCase() === 'new');
+    return newFirst || activePool[0];
+  }, [id]);
 
   const handleCopySummary = () => {
     const summary = `📌 *Lead Summary*
@@ -835,15 +897,22 @@ function LeadDetail() {
               <h3 className="font-medium text-indigo-50 flex items-center gap-2">
                 <BrainCircuit size={18} className="text-purple-400"/> 
                 Lead AI Copilot
+                {aiInsight?.generatedAt && (
+                  <span className="text-[10px] font-normal text-indigo-300/80 bg-white/5 px-2 py-0.5 rounded-full">
+                    Cached Ready
+                  </span>
+                )}
               </h3>
-              <button 
-                onClick={generateAiInsight}
-                disabled={loadingAi}
-                className="w-full sm:w-auto flex justify-center items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/10 text-white px-4 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium backdrop-blur-sm transition-all disabled:opacity-50"
-              >
-                <Sparkles size={14} className="text-cyan-300" />
-                {loadingAi ? 'Analyzing Profile...' : 'Generate Insight'}
-              </button>
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <button 
+                  onClick={() => generateAiInsight(Boolean(aiInsight))}
+                  disabled={loadingAi}
+                  className="w-full sm:w-auto flex justify-center items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/10 text-white px-4 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium backdrop-blur-sm transition-all disabled:opacity-50"
+                >
+                  {aiInsight ? <RefreshCw size={13} className={`text-cyan-300 ${loadingAi ? 'animate-spin' : ''}`} /> : <Sparkles size={14} className="text-cyan-300" />}
+                  {loadingAi ? 'Analyzing...' : aiInsight ? 'Refresh Insight' : 'Generate Insight'}
+                </button>
+              </div>
             </div>
 
             {aiInsight ? (
@@ -859,26 +928,105 @@ function LeadDetail() {
                   </div>
                 </div>
                 <div>
-                  <div className="bg-black/40 border border-indigo-500/30 rounded-xl p-4 h-full relative group">
-                    <h4 className="text-[10px] uppercase tracking-widest text-green-400 font-bold mb-3 flex items-center gap-1.5"><MessageSquare size={12}/> AI WhatsApp Draft</h4>
-                    <p className="text-sm text-indigo-100 font-mono whitespace-pre-wrap leading-relaxed">{aiInsight.draftMessage}</p>
-                    <button 
-                      onClick={() => navigator.clipboard.writeText(aiInsight.draftMessage)}
-                      className="absolute top-3 right-3 text-xs bg-white/10 hover:bg-white/20 border border-white/10 px-2 py-1 rounded text-white transition-all opacity-0 group-hover:opacity-100"
-                    >
-                      Copy Draft
-                    </button>
+                  <div className="bg-black/40 border border-indigo-500/30 rounded-xl p-4 h-full flex flex-col justify-between gap-3">
+                    <div>
+                      <h4 className="text-[10px] uppercase tracking-widest text-green-400 font-bold mb-3 flex items-center gap-1.5"><MessageSquare size={12}/> AI WhatsApp Draft</h4>
+                      <p className="text-sm text-indigo-100 font-mono whitespace-pre-wrap leading-relaxed">{aiInsight.draftMessage}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                      <button 
+                        type="button"
+                        onClick={() => handleSendCustomWhatsApp(aiInsight.draftMessage)}
+                        className="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-2 rounded-lg text-white font-semibold transition-all"
+                      >
+                        <FaWhatsapp size={14} /> Send Draft on WhatsApp
+                      </button>
+                      <button 
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(aiInsight.draftMessage)}
+                        className="text-xs bg-white/10 hover:bg-white/20 border border-white/10 px-3 py-2 rounded-lg text-white transition-all flex items-center gap-1.5"
+                      >
+                        <Copy size={12} /> Copy
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="p-8 text-center relative z-10 flex flex-col items-center justify-center">
-                <div className="w-12 h-12 rounded-full bg-indigo-500/20 flex items-center justify-center mb-3 border border-indigo-500/30">
-                  <Sparkles size={20} className="text-purple-300" />
+              <div className="p-6 text-center relative z-10 flex flex-col items-center justify-center">
+                <div className="w-11 h-11 rounded-full bg-indigo-500/20 flex items-center justify-center mb-2.5 border border-indigo-500/30">
+                  <Sparkles size={18} className="text-purple-300" />
                 </div>
-                <p className="text-sm text-indigo-200 max-w-sm font-light">Generate an AI insight to analyze the lead's history, predict their temperature, and instantly draft a personalized follow-up message.</p>
+                <p className="text-sm text-indigo-200 max-w-sm font-light">Generate an AI insight to analyze this prospect and draft a WhatsApp pitch with matching Webiox demo links.</p>
               </div>
             )}
+
+            {/* AI WhatsApp Reply Helper */}
+            <div className="px-6 pb-5 pt-4 border-t border-indigo-500/20 relative z-10 bg-black/20">
+              <h4 className="text-[11px] uppercase tracking-wider text-indigo-200 font-bold mb-2 flex items-center gap-1.5">
+                <Send size={12} className="text-emerald-400" /> AI WhatsApp Reply Helper
+              </h4>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={clientReplyText}
+                  onChange={(e) => setClientReplyText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleGenerateAiReply();
+                    }
+                  }}
+                  placeholder='Paste client reply here (e.g., "Price?", "Share details", "Call tomorrow")...'
+                  className="flex-1 bg-white/10 border border-indigo-400/30 rounded-lg px-3 py-2 text-xs text-white placeholder-indigo-300/60 focus:outline-none focus:border-cyan-400"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateAiReply}
+                  disabled={loadingReply || !clientReplyText.trim()}
+                  className="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-xs font-semibold transition-colors shrink-0"
+                >
+                  {loadingReply ? 'Drafting...' : '✨ Draft Reply'}
+                </button>
+              </div>
+
+              {aiReplyResult && (
+                <div className="mt-3 bg-black/40 border border-emerald-500/30 rounded-xl p-3.5 space-y-2.5">
+                  <p className="text-xs text-indigo-50 whitespace-pre-wrap leading-relaxed">{aiReplyResult.replyMessage}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSendCustomWhatsApp(aiReplyResult.replyMessage)}
+                        className="inline-flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg font-semibold transition-colors"
+                      >
+                        <FaWhatsapp size={13} /> Open WhatsApp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(aiReplyResult.replyMessage)}
+                        className="inline-flex items-center gap-1 text-xs bg-white/10 hover:bg-white/20 text-white px-2.5 py-1.5 rounded-lg transition-colors"
+                      >
+                        <Copy size={12} /> Copy
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (aiReplyResult.suggestedStatus) setLogStatus(aiReplyResult.suggestedStatus);
+                        if (aiReplyResult.suggestedType) setLogType(aiReplyResult.suggestedType);
+                        if (aiReplyResult.suggestedFollowupDays) setNextFollowup(getOffsetDateStr(aiReplyResult.suggestedFollowupDays));
+                        setNote((prev) => prev || `Replied to client ("${clientReplyText.trim().slice(0, 60)}")`);
+                        document.getElementById('log-form-container')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 underline"
+                    >
+                      Apply: {aiReplyResult.suggestedType} • {aiReplyResult.suggestedStatus} (+{aiReplyResult.suggestedFollowupDays || 2}d)
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Activity Timeline */}
@@ -1034,7 +1182,17 @@ function LeadDetail() {
                 </div>
               </div>
 
-              <form onSubmit={handleCallLogSubmit} className="flex flex-col gap-4">
+              <form onSubmit={(e) => handleCallLogSubmit(e, false)} className="flex flex-col gap-4">
+                <CallOutcomeQuickBar
+                  selectedDate={nextFollowup}
+                  onSelectDate={setNextFollowup}
+                  onApplyPreset={(preset) => {
+                    setNote(preset.note);
+                    if (preset.status) setLogStatus(preset.status);
+                    if (preset.type) setLogType(preset.type);
+                    setNextFollowup(preset.days !== null ? getOffsetDateStr(preset.days) : '');
+                  }}
+                />
                 <div>
                   <textarea 
                     required
@@ -1102,9 +1260,22 @@ function LeadDetail() {
                     onChange={e => setNextFollowup(e.target.value)}
                   />
                 </div>
-                <button type="submit" disabled={savingLog} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium shadow-sm transition-colors mt-2 text-sm">
-                  {savingLog ? 'Saving...' : editingLogId ? 'Update Interaction' : 'Save Interaction'}
-                </button>
+                <div className="flex flex-col gap-2 mt-2">
+                  <button type="submit" disabled={savingLog} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium shadow-sm transition-colors text-sm disabled:opacity-50">
+                    {savingLog ? 'Saving...' : editingLogId ? 'Update Interaction' : 'Save Interaction'}
+                  </button>
+                  {!editingLogId && nextLeadCandidate && (
+                    <button
+                      type="button"
+                      disabled={savingLog || !note.trim()}
+                      onClick={(e) => handleCallLogSubmit(e, true)}
+                      className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold shadow-sm transition-colors text-sm flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <span>Save & Next Lead</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  )}
+                </div>
                 {editingLogId && (
                   <button type="button" onClick={cancelEditLog} className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg font-medium shadow-sm transition-colors text-sm">
                     Cancel Edit
@@ -1139,11 +1310,24 @@ function LeadDetail() {
           onClose={() => setContactActionType(null)}
         />
       )}
+
+      <WhatsAppAutoLogToast
+        lead={whatsappToastLead}
+        onLogged={(updatedLead) => {
+          setWhatsappToastLead(null);
+          if (updatedLead) {
+            setLead(updatedLead);
+            setLogType(updatedLead.type || 'Cold');
+            setLogStatus(updatedLead.status || 'Pending');
+          }
+        }}
+        onDismiss={() => setWhatsappToastLead(null)}
+      />
     </div>
   );
 
-  async function handleCallLogSubmit(e) {
-    e.preventDefault();
+  async function handleCallLogSubmit(e, advanceToNext = false) {
+    if (e && e.preventDefault) e.preventDefault();
     if (!note) return;
     setSavingLog(true);
     try {
@@ -1152,10 +1336,14 @@ function LeadDetail() {
         setLead(data);
         cancelEditLog();
       } else {
+        const nextId = advanceToNext && nextLeadCandidate ? String(nextLeadCandidate._id || nextLeadCandidate.id) : null;
         const { data } = await addCallLog(id, { note, typeAtTime: logType, statusAtTime: logStatus, nextFollowup });
         setLead(data);
         setNote('');
         setNextFollowup('');
+        if (nextId) {
+          navigate(`/leads/${nextId}`);
+        }
       }
       setMagicLogText('');
       setLogImageFile(null);

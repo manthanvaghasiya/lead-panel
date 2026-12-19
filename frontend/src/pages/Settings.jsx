@@ -1,17 +1,19 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { getSettings, updateSettings } from '../api/apiClient';
 import { AuthContext } from '../context/AuthContext';
-import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound } from 'lucide-react';
+import { DEFAULT_PORTFOLIO_LIBRARY, setCachedPortfolioLibrary } from '../utils/portfolioLibrary';
+import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound, Globe, ExternalLink } from 'lucide-react';
 
 function Settings() {
   const { user } = useContext(AuthContext);
   const [keys, setKeys] = useState(['']);
   const [newAccessPin, setNewAccessPin] = useState('');
   const [hasAccessPin, setHasAccessPin] = useState(false);
+  const [portfolioLibrary, setPortfolioLibrary] = useState(DEFAULT_PORTFOLIO_LIBRARY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  
+
   useEffect(() => {
     fetchSettings();
   }, []);
@@ -26,6 +28,10 @@ function Settings() {
         setKeys(['']);
       }
       setHasAccessPin(Boolean(data?.hasAccessPin));
+      if (data?.portfolioLibrary?.categories?.length) {
+        setPortfolioLibrary(data.portfolioLibrary);
+        setCachedPortfolioLibrary(data.portfolioLibrary);
+      }
     } catch (err) {
       console.error('Failed to fetch settings:', err);
       setMessage({ type: 'error', text: 'Failed to load settings.' });
@@ -44,19 +50,32 @@ function Settings() {
     try {
       setSaving(true);
       setMessage('');
-      // Filter out empty keys
-      const validKeys = keys.filter(k => k.trim().length > 0);
-      const payload = { geminiApiKeys: validKeys };
+      const validKeys = keys.filter((k) => k.trim().length > 0);
+      const payload = {
+        geminiApiKeys: validKeys,
+        portfolioLibrary,
+      };
       if (trimmedPin) {
         payload.newAccessPin = trimmedPin;
       }
       const { data } = await updateSettings(payload);
       setKeys(validKeys.length > 0 ? validKeys : ['']);
+      if (data?.portfolioLibrary?.categories?.length) {
+        setPortfolioLibrary(data.portfolioLibrary);
+        setCachedPortfolioLibrary(data.portfolioLibrary);
+      } else {
+        setCachedPortfolioLibrary(portfolioLibrary);
+      }
       if (trimmedPin) {
         setNewAccessPin('');
         setHasAccessPin(Boolean(data?.hasAccessPin ?? true));
       }
-      setMessage({ type: 'success', text: trimmedPin ? 'Settings and 6-digit Access PIN saved successfully.' : 'Settings saved successfully.' });
+      setMessage({
+        type: 'success',
+        text: trimmedPin
+          ? 'Settings, Portfolio Library, and 6-digit Access PIN saved successfully.'
+          : 'Settings and Portfolio Library saved successfully.',
+      });
     } catch (err) {
       console.error('Failed to save settings:', err);
       setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to save settings.' });
@@ -80,28 +99,67 @@ function Settings() {
     setKeys(newKeys.length > 0 ? newKeys : ['']);
   };
 
+  const updateCategoryLink = (catIndex, linkIndex, field, value) => {
+    setPortfolioLibrary((prev) => {
+      const categories = prev.categories.map((cat, cIdx) => {
+        if (cIdx !== catIndex) return cat;
+        const links = (cat.links || []).map((lnk, lIdx) =>
+          lIdx === linkIndex ? { ...lnk, [field]: value } : lnk
+        );
+        return { ...cat, links };
+      });
+      return { ...prev, categories };
+    });
+  };
+
+  const addCategoryLink = (catIndex) => {
+    setPortfolioLibrary((prev) => {
+      const categories = prev.categories.map((cat, cIdx) => {
+        if (cIdx !== catIndex) return cat;
+        return {
+          ...cat,
+          links: [...(cat.links || []), { title: '', url: '', isOwn: true }],
+        };
+      });
+      return { ...prev, categories };
+    });
+  };
+
+  const removeCategoryLink = (catIndex, linkIndex) => {
+    setPortfolioLibrary((prev) => {
+      const categories = prev.categories.map((cat, cIdx) => {
+        if (cIdx !== catIndex) return cat;
+        return {
+          ...cat,
+          links: (cat.links || []).filter((_, lIdx) => lIdx !== linkIndex),
+        };
+      });
+      return { ...prev, categories };
+    });
+  };
+
   if (loading) {
     return <div className="flex justify-center items-center h-64 text-slate-500">Loading Settings...</div>;
   }
 
   return (
-    <div className="max-w-4xl mx-auto flex flex-col gap-6">
+    <div className="max-w-5xl mx-auto flex flex-col gap-6 pb-10">
       <div className="flex items-center gap-3 mb-2">
         <div className="p-3 bg-cyan-100 text-cyan-700 rounded-xl">
           <SettingsIcon size={24} />
         </div>
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">System Settings</h1>
-          <p className="text-sm text-slate-500">Manage application configuration and API keys.</p>
+          <p className="text-sm text-slate-500">Manage AI keys, Webiox Portfolio & Live Demo links, and login PIN.</p>
         </div>
       </div>
 
+      {/* AI & PIN Configuration Card */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="p-6 border-b border-slate-100 flex flex-col gap-2">
           <h2 className="text-lg font-bold text-slate-800">AI Configuration</h2>
           <p className="text-sm text-slate-500">
-            Configure your Gemini API keys here. The system will automatically use the first available key. 
-            If a key fails due to rate limits or quota, the system will automatically fall back to the next key in the list.
+            Configure your Gemini API keys here. The system automatically rotates keys and switches if one hits rate limits.
           </p>
         </div>
 
@@ -109,7 +167,7 @@ function Settings() {
           <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
             Gemini API Keys
           </label>
-          
+
           <div className="flex flex-col gap-3">
             {keys.map((key, index) => (
               <div key={index} className="flex items-center gap-2">
@@ -171,8 +229,121 @@ function Settings() {
             />
           </div>
         )}
+      </div>
 
-        <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+      {/* Portfolio & Demo Links Library Card */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="p-6 border-b border-slate-100 flex flex-col gap-1.5">
+          <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <Globe size={18} className="text-indigo-600" />
+            Webiox Portfolio & Live Demo Links
+          </h2>
+          <p className="text-sm text-slate-500">
+            Used automatically in WhatsApp pitches and AI Copilot replies based on each lead&apos;s industry.
+          </p>
+        </div>
+
+        <div className="p-6 flex flex-col gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                Agency Website URL
+              </label>
+              <input
+                type="url"
+                value={portfolioLibrary.agencyUrl || ''}
+                onChange={(e) => setPortfolioLibrary((prev) => ({ ...prev, agencyUrl: e.target.value }))}
+                className="w-full text-sm bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
+                placeholder="https://webiox.tech/"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                Personal Portfolio URL
+              </label>
+              <input
+                type="url"
+                value={portfolioLibrary.portfolioUrl || ''}
+                onChange={(e) => setPortfolioLibrary((prev) => ({ ...prev, portfolioUrl: e.target.value }))}
+                className="w-full text-sm bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
+                placeholder="https://manthan.webiox.tech/"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            {(portfolioLibrary.categories || []).map((cat, catIdx) => (
+              <div key={cat.key || catIdx} className="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/40">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">{cat.label}</h3>
+                    <p className="text-[11px] text-slate-500">
+                      Matches leads with keywords: {(cat.keywords || []).join(', ')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => addCategoryLink(catIdx)}
+                    className="px-2.5 py-1 text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg border border-indigo-200 flex items-center gap-1"
+                  >
+                    <Plus size={13} /> Add Link
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {(cat.links || []).map((lnk, linkIdx) => (
+                    <div key={linkIdx} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="text"
+                        value={lnk.title || ''}
+                        onChange={(e) => updateCategoryLink(catIdx, linkIdx, 'title', e.target.value)}
+                        placeholder="Project title"
+                        className="sm:w-52 text-xs font-semibold bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
+                      />
+                      <input
+                        type="url"
+                        value={lnk.url || ''}
+                        onChange={(e) => updateCategoryLink(catIdx, linkIdx, 'url', e.target.value)}
+                        placeholder="https://..."
+                        className="flex-1 text-xs font-mono bg-white border border-slate-200 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
+                      />
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-2 rounded-lg cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(lnk.isOwn)}
+                          onChange={(e) => updateCategoryLink(catIdx, linkIdx, 'isOwn', e.target.checked)}
+                          className="accent-indigo-600"
+                        />
+                        Own Project
+                      </label>
+                      {lnk.url && (
+                        <a
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-2 bg-white border border-slate-200 rounded-lg text-slate-500 hover:text-indigo-600 flex items-center justify-center shrink-0"
+                          title="Open link"
+                        >
+                          <ExternalLink size={14} />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeCategoryLink(catIdx, linkIdx)}
+                        className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-100 flex items-center justify-center shrink-0"
+                        title="Remove link"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
             {message && (
               <div className={`flex items-center gap-2 text-sm font-semibold px-3 py-1.5 rounded-md ${message.type === 'error' ? 'text-rose-600 bg-rose-50 border border-rose-100' : 'text-emerald-600 bg-emerald-50 border border-emerald-100'}`}>
@@ -181,7 +352,7 @@ function Settings() {
               </div>
             )}
           </div>
-          
+
           <button
             onClick={handleSave}
             disabled={saving}

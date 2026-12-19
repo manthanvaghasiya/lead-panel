@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
-import { getLeads, deleteLead, getCachedLeads } from '../api/apiClient';
+import { getLeads, deleteLead, updateLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
+import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import { ViewLogsModal, AddCallLogModal, getLeadId } from './LeadsList';
 
 function FollowUps() {
@@ -17,6 +18,7 @@ function FollowUps() {
   const [editModalLead, setEditModalLead] = useState(null);
   const [contactActionLead, setContactActionLead] = useState(null);
   const [contactActionType, setContactActionType] = useState(null);
+  const [whatsappToastLead, setWhatsappToastLead] = useState(null);
 
   useScrollRestore('main-scroll-container', loading);
 
@@ -46,9 +48,29 @@ function FollowUps() {
       setContactActionType(type);
     } else if (numbers.length === 1) {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
+      if (type === 'whatsapp') {
+        if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
+          setWhatsappToastLead(lead);
+        }
+      }
     } else {
       alert('No valid mobile number found.');
+    }
+  };
+
+  const handleInlinePatch = async (leadObj, patch) => {
+    const id = getLeadId(leadObj);
+    const snapshot = leads;
+    setLeads(prev => prev.map(l => getLeadId(l) === id ? { ...l, ...patch } : l));
+    try {
+      const { data } = await updateLead(id, patch);
+      if (data) {
+        setLeads(prev => prev.map(l => getLeadId(l) === id ? data : l));
+      }
+    } catch (err) {
+      console.error('Inline update failed:', err);
+      setLeads(snapshot);
+      alert(err.response?.data?.message || 'Failed to update lead.');
     }
   };
 
@@ -149,25 +171,49 @@ function FollowUps() {
                       </div>
                     </td>
 
-                    {/* 3. Type (Square Badge) */}
+                    {/* 3. Type (1-Click Inline Select) */}
                     <td className="px-4 py-3">
-                      <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-bold border 
-                        ${lead.type?.toLowerCase() === 'hot' ? 'bg-red-50 text-red-600 border-red-200' :
+                      <select
+                        value={lead.type || 'Cold'}
+                        onChange={(e) => handleInlinePatch(lead, { type: e.target.value })}
+                        className={`px-2 py-1 rounded-md text-xs font-bold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30 ${
+                          lead.type?.toLowerCase() === 'hot' ? 'bg-red-50 text-red-600 border-red-200' :
                           lead.type?.toLowerCase() === 'warm' ? 'bg-orange-50 text-orange-600 border-orange-200' :
-                          'bg-blue-50 text-blue-600 border-blue-200'}`}>
-                        {lead.type || 'Cold'}
-                      </span>
+                          lead.type?.toLowerCase() === 'won' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                          lead.type?.toLowerCase() === 'lost' ? 'bg-slate-100 text-slate-600 border-slate-300' :
+                          'bg-blue-50 text-blue-600 border-blue-200'
+                        }`}
+                      >
+                        <option value="Hot">Hot</option>
+                        <option value="Warm">Warm</option>
+                        <option value="Cold">Cold</option>
+                        <option value="Won">Won</option>
+                        <option value="Lost">Lost</option>
+                      </select>
                     </td>
 
-                    {/* 4. Status (Pill Badge with Circle Dot) */}
+                    {/* 4. Status (1-Click Inline Select) */}
                     <td className="px-3 py-3 whitespace-nowrap">
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border max-w-full
-                        ${lead.status?.toLowerCase() === 'won' ? 'bg-green-50 text-green-700 border-green-200' : 
-                          lead.status?.toLowerCase() === 'lost' ? 'bg-slate-100 text-slate-600 border-slate-200' : 
-                          'bg-cyan-50 text-cyan-700 border-cyan-200'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${lead.status?.toLowerCase() === 'won' ? 'bg-green-500' : lead.status?.toLowerCase() === 'lost' ? 'bg-slate-400' : 'bg-cyan-500 animate-pulse'}`}></span>
-                        <span className="truncate">{lead.status || 'Pending'}</span>
-                      </span>
+                      <select
+                        value={lead.status || 'Pending'}
+                        onChange={(e) => handleInlinePatch(lead, { status: e.target.value })}
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30 max-w-full ${
+                          lead.status?.toLowerCase() === 'won' ? 'bg-green-50 text-green-700 border-green-200' :
+                          lead.status?.toLowerCase() === 'lost' || lead.status?.toLowerCase() === 'permanently lost' ? 'bg-slate-100 text-slate-600 border-slate-200' :
+                          lead.status?.toLowerCase() === 'new' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                          'bg-cyan-50 text-cyan-700 border-cyan-200'
+                        }`}
+                      >
+                        <option value="New">New</option>
+                        <option value="Pending">Pending</option>
+                        <option value="In Process">In Process</option>
+                        <option value="Send Detail">Send Detail</option>
+                        <option value="Follow-up Letter">Follow-up Letter</option>
+                        <option value="Contacted">Contacted</option>
+                        <option value="Won">Won</option>
+                        <option value="Lost">Lost</option>
+                        <option value="Permanently Lost">Permanently Lost</option>
+                      </select>
                     </td>
 
                     {/* 5. Latest Activity */}
@@ -190,7 +236,7 @@ function FollowUps() {
 
                     {/* 6. Actions */}
                     <td className="px-3 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center justify-end gap-1.5">
                         <button 
                           onClick={(e) => {
                             e.preventDefault();
@@ -424,6 +470,18 @@ function FollowUps() {
           }}
         />
       )}
+
+      {/* 1-Click WhatsApp Auto-Log Toast */}
+      <WhatsAppAutoLogToast
+        lead={whatsappToastLead}
+        onLogged={(updatedLead) => {
+          setWhatsappToastLead(null);
+          if (updatedLead) {
+            setLeads(prev => prev.map(l => getLeadId(l) === getLeadId(updatedLead) ? updatedLead : l));
+          }
+        }}
+        onDismiss={() => setWhatsappToastLead(null)}
+      />
     </div>
   );
 }

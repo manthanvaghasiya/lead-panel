@@ -16,7 +16,8 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const Lead = require('../models/Lead');
-const { callGeminiWithRetry } = require('../utils/geminiHelper');
+const { callGeminiWithRetry, getCachedSettingsDoc } = require('../utils/geminiHelper');
+const { getMatchingPortfolioLinks } = require('../utils/portfolioConfig');
 const { generateBlindIndex, encryptPII } = require('../utils/cryptoVault');
 const { authorizeRoles, getDepartmentFilter } = require('../middleware/authMiddleware');
 const { exportLimiter } = require('../middleware/rateLimiters');
@@ -529,6 +530,71 @@ router.post('/bulk-import', async (req, res) => {
   }
 });
 
+/**
+ * Bulk Action Endpoint (Update status, type, archive/activate, or delete selected leads)
+ */
+router.post('/bulk-action', async (req, res) => {
+  try {
+    const { ids, action, value } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ message: 'Select at least one lead.' });
+    }
+    if (ids.length > 500) {
+      return res.status(400).json({ message: 'Maximum 500 leads allowed per bulk action.' });
+    }
+
+    const validIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    if (validIds.length === 0) {
+      return res.status(400).json({ message: 'No valid lead IDs supplied.' });
+    }
+
+    const departmentFilter = getDepartmentFilter(req);
+    const scopeQuery = { _id: { $in: validIds }, ...departmentFilter };
+
+    if (action === 'delete') {
+      if (!['admin', 'tech', 'marketing', 'oldata', 'google'].includes(req.user?.role)) {
+        return res.status(403).json({ message: 'Unauthorized to bulk delete leads.' });
+      }
+      const delRes = await Lead.deleteMany(scopeQuery);
+      logAudit({
+        action: 'LEAD_BULK_DELETE',
+        req,
+        user: req.user,
+        status: 'SUCCESS',
+        details: { requestedCount: validIds.length, deletedCount: delRes.deletedCount },
+      });
+      return res.json({ success: true, deletedCount: delRes.deletedCount, modifiedCount: 0 });
+    }
+
+    const setFields = {};
+    if (action === 'status' && typeof value === 'string' && value.trim()) {
+      setFields.status = value.trim().slice(0, 100);
+    } else if (action === 'type' && ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(value)) {
+      setFields.type = value;
+    } else if (action === 'archive') {
+      setFields.isOldData = true;
+    } else if (action === 'activate') {
+      setFields.isOldData = false;
+    } else {
+      return res.status(400).json({ message: 'Invalid bulk action or value.' });
+    }
+
+    const updateRes = await Lead.updateMany(scopeQuery, { $set: setFields });
+    logAudit({
+      action: 'LEAD_BULK_UPDATE',
+      req,
+      user: req.user,
+      status: 'SUCCESS',
+      details: { action, value, requestedCount: validIds.length, modifiedCount: updateRes.modifiedCount },
+    });
+
+    return res.json({ success: true, modifiedCount: updateRes.modifiedCount, deletedCount: 0 });
+  } catch (err) {
+    console.error('[LEAD-BULK-ACTION] Error:', err.message);
+    res.status(500).json({ message: 'Failed to execute bulk action.' });
+  }
+});
+
 // =========================================================================
 // 5. CALL LOGS & AI HELPERS
 // =========================================================================
@@ -645,43 +711,164 @@ router.delete('/:id/call-logs/:logId', async (req, res) => {
   }
 });
 
-// AI Insights
+// AI Insights (Portfolio-aware & cached on lead unless ?refresh=true)
 router.get('/:id/ai-insight', async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Invalid lead ID format.' });
+    }
     const departmentFilter = getDepartmentFilter(req);
     const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter });
     if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
 
-    const formattedLogs = lead.callLogs
-      .map(log => `Date: ${new Date(log.date).toLocaleDateString()}, Status: ${log.statusAtTime}, Note: ${log.note}`)
+    const forceRefresh = req.query.refresh === 'true';
+    if (!forceRefresh && lead.lastAiInsight?.summary && lead.lastAiInsight?.draftMessage) {
+      return res.json(sanitizeOutput({
+        summary: lead.lastAiInsight.summary,
+        nextAction: lead.lastAiInsight.nextAction,
+        draftMessage: lead.lastAiInsight.draftMessage,
+        generatedAt: lead.lastAiInsight.generatedAt,
+        cached: true,
+      }));
+    }
+
+    const settingsDoc = await getCachedSettingsDoc();
+    const portfolioMatch = getMatchingPortfolioLinks(
+      settingsDoc?.portfolioLibrary,
+      lead.businessType,
+      lead.source,
+      lead.socials?.summary
+    );
+
+    const formattedLogs = (lead.callLogs || [])
+      .slice(-8)
+      .map(log => `Date: ${new Date(log.date).toLocaleDateString()}, Status: ${log.statusAtTime || '-'}, Note: ${log.note}`)
+      .join('\n');
+
+    const linksText = portfolioMatch.links
+      .slice(0, 4)
+      .map(l => `- ${l.title}: ${l.url} (${l.isOwn ? 'our live client project' : 'live design reference'})`)
       .join('\n');
 
     const result = await callGeminiWithRetry(async genAI => {
-      const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-      const prompt = `
-        You are an expert sales assistant. Analyze the lead:
-        Lead Name: ${lead.name}
-        Business Type: ${lead.businessType}
-        Status: ${lead.status}
-        Follow-up History:
-        ${formattedLogs}
+      const model = genAI.getGenerativeModel({
+        model: 'gemini-2.5-flash',
+        generationConfig: { responseMimeType: 'application/json' },
+      });
+      const prompt = `You are Manthan's senior sales strategist at Webiox (${portfolioMatch.agencyUrl}, Portfolio: ${portfolioMatch.portfolioUrl}).
+Analyze this lead deeply and output ONE JSON object with keys:
+{
+  "summary": "2-3 crisp sentences analyzing the lead opportunity, social proof, and pain point",
+  "nextAction": "Clear, specific next step (e.g. Call owner directly, send demo links, follow up in 2 days)",
+  "draftMessage": "Ready-to-send WhatsApp outreach message in friendly business English/Hinglish (personalize with Owner/Business name, reviews/IG proof, pitch angle, and include 1-2 matching URLs from below + ${portfolioMatch.agencyUrl})"
+}
 
-        Provide your response as a valid JSON object with: "summary", "nextAction", "draftMessage".
-      `;
+Lead Profile:
+- Business Name: ${lead.name}
+- Owner / Contact: ${lead.ownerName || 'Not specified'}
+- Category: ${lead.businessType || 'Not specified'}
+- City: ${lead.city || 'Not specified'}
+- Status / Priority: ${lead.status} / ${lead.type}
+- Lead Came From: ${lead.leadOrigin || 'Not specified'} | Ask For: ${lead.source || 'Website'}
+- Current Website: ${lead.website || 'None / No standalone website'}
+- Google Rating & Reviews: ${lead.socials?.rating || '-'}★ (${lead.socials?.reviews || '0'} reviews)
+- Instagram: ${lead.socials?.instagram || 'None'} | IG Followers: ${lead.socials?.instagramFollowers || '-'} | YT Subs: ${lead.socials?.youtubeSubscribers || '-'}
+- Research Pitch Note: ${lead.socials?.summary || 'None'}
+- Call History:
+${formattedLogs || 'No calls logged yet.'}
+
+Matching Webiox Portfolio & Demo Links (${portfolioMatch.categoryLabel}):
+${linksText || `- ${portfolioMatch.agencyUrl}`}
+
+Rules:
+- Only label projects marked "our live client project" as our own build; label "live design reference" links honestly as design examples/samples.
+- Keep draftMessage natural, concise (under 650 chars), no placeholder brackets like [Name].`;
       return await model.generateContent(prompt);
     });
 
-    let responseText = result.response.text().trim();
-    if (responseText.startsWith('\`\`\`json')) {
-      responseText = responseText.replace(/^\`\`\`json/, '').replace(/\`\`\`$/, '').trim();
-    } else if (responseText.startsWith('\`\`\`')) {
-      responseText = responseText.replace(/^\`\`\`/, '').replace(/\`\`\`$/, '').trim();
+    const parsed = parseGeminiJsonResponse(result.response.text());
+    const insight = {
+      summary: cleanExtractedStr(parsed.summary, 1500) || 'Lead ready for outreach.',
+      nextAction: cleanExtractedStr(parsed.nextAction, 1000) || 'Send WhatsApp demo and follow up by call.',
+      draftMessage: cleanExtractedStr(parsed.draftMessage, 1500) || '',
+      generatedAt: new Date(),
+    };
+
+    Lead.updateOne({ _id: lead._id }, { $set: { lastAiInsight: insight } }).catch(() => {});
+
+    res.json(sanitizeOutput({ ...insight, cached: false }));
+  } catch (err) {
+    console.error('[AI-INSIGHT] Error:', err.message);
+    res.status(err.status === 429 ? 429 : 500).json({ message: 'Failed to generate AI insight.' });
+  }
+});
+
+// AI WhatsApp Reply Helper (drafts response to prospect's WhatsApp message using real Webiox portfolio links)
+router.post('/:id/ai-reply', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Invalid lead ID format.' });
+    }
+    const clientReply = typeof req.body?.clientReply === 'string' ? req.body.clientReply.trim() : '';
+    if (!clientReply) {
+      return res.status(400).json({ message: 'Please paste what the client replied on WhatsApp.' });
     }
 
-    const insight = JSON.parse(responseText);
-    res.json(sanitizeOutput(insight));
+    const departmentFilter = getDepartmentFilter(req);
+    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter }).lean();
+    if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
+
+    const settingsDoc = await getCachedSettingsDoc();
+    const portfolioMatch = getMatchingPortfolioLinks(
+      settingsDoc?.portfolioLibrary,
+      lead.businessType,
+      lead.source,
+      lead.socials?.summary
+    );
+
+    const linksText = portfolioMatch.links
+      .slice(0, 4)
+      .map(l => `- ${l.title}: ${l.url} (${l.isOwn ? 'our live client project' : 'live design reference'})`)
+      .join('\n');
+
+    const result = await callGeminiWithRetry(async genAI => {
+      const model = genAI.getGenerativeModel({
+        model: 'gemini-2.5-flash',
+        generationConfig: { responseMimeType: 'application/json' },
+      });
+      const prompt = `You are Manthan at Webiox (${portfolioMatch.agencyUrl}, Portfolio: ${portfolioMatch.portfolioUrl}).
+A prospect just replied on WhatsApp. Draft the sharpest, polite, conversion-focused WhatsApp reply to move them toward a quick call or closing.
+
+Lead: ${lead.name} (${lead.businessType || 'Business'}, ${lead.city || ''}, Owner: ${lead.ownerName || 'Team'})
+Previous Pitch Note: ${lead.socials?.summary || ''}
+Prospect's WhatsApp Reply:
+"""
+${clientReply.slice(0, 1000)}
+"""
+
+Relevant Webiox Portfolio Links:
+${linksText}
+
+Return ONE JSON object:
+{
+  "replyMessage": "Short, natural WhatsApp reply ready to send (include 1-2 relevant URLs if helpful)",
+  "suggestedStatus": "One of 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost'",
+  "suggestedType": "One of 'Hot', 'Warm', 'Cold', 'Won', 'Lost'",
+  "suggestedFollowupDays": 2
+}`;
+      return await model.generateContent(prompt);
+    });
+
+    const parsed = parseGeminiJsonResponse(result.response.text());
+    return res.json(sanitizeOutput({
+      replyMessage: cleanExtractedStr(parsed.replyMessage, 1200),
+      suggestedStatus: cleanExtractedStr(parsed.suggestedStatus, 60) || 'In Process',
+      suggestedType: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(parsed.suggestedType) ? parsed.suggestedType : (lead.type || 'Warm'),
+      suggestedFollowupDays: Number.isFinite(Number(parsed.suggestedFollowupDays)) ? Number(parsed.suggestedFollowupDays) : 2,
+    }));
   } catch (err) {
-    res.status(500).json({ message: 'Failed to generate AI insight.' });
+    console.error('[AI-REPLY] Error:', err.message);
+    res.status(err.status === 429 ? 429 : 500).json({ message: 'Failed to draft AI reply.' });
   }
 });
 
@@ -1183,28 +1370,24 @@ router.post('/:id/ai-social-extract', async (req, res) => {
       });
       const prompt = `Search the web for business: "${lead.name}" located in "${lead.city || lead.address || ''}".
 Find official social media handles/links (Instagram, Facebook, YouTube, LinkedIn). Do not guess. If not found, return empty string.
-Also find business rating (out of 5) and reviews count.
-Return ONLY raw JSON: { "instagram": "", "facebook": "", "youtube": "", "linkedin": "", "rating": "", "reviews": "" }`;
+Also find business rating (out of 5), reviews count, Instagram follower count (e.g. "18.9K"), YouTube subscribers, and a 1-sentence pitch summary.
+Return ONLY raw JSON: { "instagram": "", "instagramFollowers": "", "facebook": "", "youtube": "", "youtubeSubscribers": "", "linkedin": "", "rating": "", "reviews": "", "summary": "" }`;
       return await model.generateContent(prompt);
     });
 
-    let responseText = result.response.text().trim();
-    if (responseText.startsWith('```json')) {
-      responseText = responseText.replace(/^```json/, '').replace(/```$/, '').trim();
-    } else if (responseText.startsWith('```')) {
-      responseText = responseText.replace(/^```/, '').replace(/```$/, '').trim();
-    }
-
-    const extractedData = JSON.parse(responseText);
+    const extractedData = parseGeminiJsonResponse(result.response.text());
 
     lead.socials = {
       ...(lead.socials ? (lead.socials.toObject ? lead.socials.toObject() : lead.socials) : {}),
-      instagram: extractedData.instagram || lead.socials?.instagram || '',
-      facebook: extractedData.facebook || lead.socials?.facebook || '',
-      youtube: extractedData.youtube || lead.socials?.youtube || '',
-      linkedin: extractedData.linkedin || lead.socials?.linkedin || '',
-      rating: extractedData.rating || lead.socials?.rating || '',
-      reviews: extractedData.reviews || lead.socials?.reviews || '',
+      instagram: cleanExtractedStr(extractedData.instagram, 300) || lead.socials?.instagram || '',
+      instagramFollowers: cleanExtractedStr(extractedData.instagramFollowers, 50) || lead.socials?.instagramFollowers || '',
+      facebook: cleanExtractedStr(extractedData.facebook, 300) || lead.socials?.facebook || '',
+      youtube: cleanExtractedStr(extractedData.youtube, 300) || lead.socials?.youtube || '',
+      youtubeSubscribers: cleanExtractedStr(extractedData.youtubeSubscribers, 50) || lead.socials?.youtubeSubscribers || '',
+      linkedin: cleanExtractedStr(extractedData.linkedin, 300) || lead.socials?.linkedin || '',
+      rating: cleanExtractedStr(extractedData.rating, 20) || lead.socials?.rating || '',
+      reviews: cleanExtractedStr(extractedData.reviews, 20) || lead.socials?.reviews || '',
+      summary: cleanExtractedStr(extractedData.summary, 1000) || lead.socials?.summary || '',
     };
 
     const updatedLead = await lead.save();

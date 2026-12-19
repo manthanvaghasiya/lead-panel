@@ -66,6 +66,12 @@ const leadSchema = new mongoose.Schema({
       reviews: { type: String, maxlength: 20 },
       url: { type: String, maxlength: 500 }
     }]
+  },
+  lastAiInsight: {
+    summary: { type: String, maxlength: 1500 },
+    nextAction: { type: String, maxlength: 1000 },
+    draftMessage: { type: String, maxlength: 1500 },
+    generatedAt: { type: Date }
   }
 }, {
   timestamps: true

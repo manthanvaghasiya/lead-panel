@@ -5,11 +5,14 @@ import { getLeads, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { getLeadId } from './LeadsList';
 import { buildWhatsAppUrl, getLeadWhatsAppMessage } from '../utils/contactUtils';
+import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area } from 'recharts';
 
 function Dashboard() {
   const [leads, setLeads] = useState(() => getCachedLeads() || []);
   const [loading, setLoading] = useState(() => !getCachedLeads());
+  const [actionTab, setActionTab] = useState('due');
+  const [whatsappToastLead, setWhatsappToastLead] = useState(null);
 
   useScrollRestore('main-scroll-container', loading);
 
@@ -52,11 +55,34 @@ function Dashboard() {
       return d.getTime() === today.getTime();
     });
 
-    // Mock trend data for aesthetics (real implementation would group by createdAt)
-    const trendData = [
-      { name: 'Mon', value: 4 }, { name: 'Tue', value: 7 }, { name: 'Wed', value: 5 },
-      { name: 'Thu', value: 12 }, { name: 'Fri', value: 9 }, { name: 'Sat', value: 15 }, { name: 'Sun', value: total > 20 ? 18 : total }
-    ];
+    // Real 7-day activity trend computed from lead creations & call logs
+    const dayKeys = [];
+    const countsByDay = {};
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const key = d.toISOString().split('T')[0];
+      const label = d.toLocaleDateString('en-US', { weekday: 'short' });
+      dayKeys.push({ key, name: label });
+      countsByDay[key] = 0;
+    }
+
+    safeLeads.forEach((l) => {
+      if (l.createdAt) {
+        const cKey = new Date(l.createdAt).toISOString().split('T')[0];
+        if (Object.prototype.hasOwnProperty.call(countsByDay, cKey)) countsByDay[cKey] += 1;
+      }
+      if (Array.isArray(l.callLogs)) {
+        l.callLogs.forEach((log) => {
+          if (log?.date) {
+            const lKey = new Date(log.date).toISOString().split('T')[0];
+            if (Object.prototype.hasOwnProperty.call(countsByDay, lKey)) countsByDay[lKey] += 1;
+          }
+        });
+      }
+    });
+
+    const trendData = dayKeys.map(({ key, name }) => ({ name, value: countsByDay[key] }));
 
     const pipelineData = [
       { name: 'Hot', value: hot, color: '#f43f5e' },   // Rose
@@ -67,12 +93,19 @@ function Dashboard() {
     // Recent leads
     const recentLeads = [...safeLeads].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 6);
 
+    const priorityRank = { Hot: 0, Warm: 1, Cold: 2 };
+    const newToCallList = safeLeads
+      .filter(l => !l.isOldData && l.status?.trim().toLowerCase() === 'new')
+      .sort((a, b) => (priorityRank[a.type] ?? 3) - (priorityRank[b.type] ?? 3));
+
+    const dueActionList = [...overdue, ...todayList];
+
     const oldDataCount = safeLeads.filter(l => l.isOldData).length;
-    const newLeadsCount = safeLeads.filter(l => !l.isOldData && l.status?.trim().toLowerCase() === 'new').length;
+    const newLeadsCount = newToCallList.length;
     const techCount = safeLeads.filter(l => l.department === 'tech').length;
     const mktCount = safeLeads.filter(l => l.department === 'marketing').length;
 
-    return { total, hot, warm, cold, won, winRate, overdue, todayList, trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount };
+    return { total, hot, warm, cold, won, winRate, overdue, todayList, dueActionList, newToCallList, trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount };
   }, [leads]);
 
   if (loading) {
@@ -86,7 +119,8 @@ function Dashboard() {
     );
   }
 
-  const { total, hot, warm, cold, won, winRate, overdue, todayList, trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount } = stats;
+  const { total, hot, warm, cold, won, winRate, overdue, todayList, dueActionList, newToCallList, trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount } = stats;
+  const activeActionList = (actionTab === 'new' ? newToCallList : dueActionList).slice(0, 15);
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-6 pb-12">
@@ -276,31 +310,51 @@ function Dashboard() {
         {/* Left Column: Action Center */}
         <div className="lg:col-span-2 flex flex-col gap-6">
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col h-full min-h-[400px]">
-            <div className="p-5 md:p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+            <div className="p-5 md:p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50">
               <div>
                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                   <CheckCircle size={20} className="text-emerald-500" />
                   Action Center
                 </h2>
-                <p className="text-xs text-slate-500 mt-1">Leads scheduled for follow-up today.</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {actionTab === 'new' ? 'Fresh uncontacted leads ready for first outreach.' : 'Overdue & today follow-up calls.'}
+                </p>
               </div>
-              <Link to="/follow-ups" className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
-                View All
-              </Link>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setActionTab('due')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${actionTab === 'due' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                  >
+                    Due / Overdue ({dueActionList.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActionTab('new')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${actionTab === 'new' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                  >
+                    ✨ New To Call ({newToCallList.length})
+                  </button>
+                </div>
+                <Link to={actionTab === 'new' ? '/leads' : '/follow-ups'} className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
+                  View All
+                </Link>
+              </div>
             </div>
             
             <div className="p-2 md:p-4 flex-1 overflow-y-auto">
-              {todayList.length === 0 ? (
+              {activeActionList.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 p-8">
                   <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-3">
                     <CheckCircle size={24} className="text-slate-300" />
                   </div>
                   <p className="font-medium text-slate-600">Inbox Zero!</p>
-                  <p className="text-sm mt-1">No follow-ups scheduled for today.</p>
+                  <p className="text-sm mt-1">{actionTab === 'new' ? 'All new leads have been contacted.' : 'No overdue or today follow-ups.'}</p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {todayList.map(lead => (
+                  {activeActionList.map(lead => (
                     <div key={lead._id} className="group bg-white border border-slate-100 p-4 rounded-xl hover:border-indigo-200 hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden">
                       {/* Accent Bar */}
                       <div className={`absolute left-0 top-0 bottom-0 w-1 ${lead.type === 'Hot' ? 'bg-rose-500' : lead.type === 'Warm' ? 'bg-amber-500' : 'bg-blue-500'}`}></div>
@@ -336,7 +390,9 @@ function Dashboard() {
                             if (!buildWhatsAppUrl(lead.mobile)) {
                               e.preventDefault();
                               alert('No valid mobile number found.');
+                              return;
                             }
+                            setWhatsappToastLead(lead);
                           }}
                           className="p-2.5 bg-green-50 text-green-600 hover:bg-green-100 rounded-lg transition-colors shrink-0"
                           title="WhatsApp"
@@ -425,6 +481,17 @@ function Dashboard() {
         </div>
 
       </div>
+
+      <WhatsAppAutoLogToast
+        lead={whatsappToastLead}
+        onLogged={(updatedLead) => {
+          setWhatsappToastLead(null);
+          if (updatedLead) {
+            setLeads(prev => prev.map(l => getLeadId(l) === getLeadId(updatedLead) ? updatedLead : l));
+          }
+        }}
+        onDismiss={() => setWhatsappToastLead(null)}
+      />
     </div>
   );
 }

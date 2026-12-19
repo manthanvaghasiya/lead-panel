@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { setCachedPortfolioLibrary } from '../utils/portfolioLibrary';
 
 const getBaseURL = () => {
   if (import.meta.env.VITE_API_URL) {
@@ -227,7 +228,17 @@ export const deleteCallLog = async (id, logId) => {
   return res;
 };
 
-export const getLeadAiInsight = (id) => apiClient.get(`/leads/${id}/ai-insight`);
+export const bulkActionLeads = async (payload) => {
+  const res = await apiClient.post('/leads/bulk-action', payload);
+  clearApiCaches();
+  return res;
+};
+
+export const getLeadAiInsight = (id, refresh = false) =>
+  apiClient.get(`/leads/${id}/ai-insight${refresh ? '?refresh=true' : ''}`);
+
+export const generateLeadAiReply = (id, clientReply) =>
+  apiClient.post(`/leads/${id}/ai-reply`, { clientReply });
 
 export const autoCleanLead = async (id) => {
   const res = await apiClient.post(`/leads/${id}/auto-clean`);
@@ -250,8 +261,21 @@ export const deleteLead = async (id) => {
   return res;
 };
 
-export const getSettings = () => apiClient.get('/settings');
-export const updateSettings = (data) => apiClient.put('/settings', data);
+export const getSettings = async () => {
+  const res = await apiClient.get('/settings');
+  if (res.data?.portfolioLibrary?.categories?.length) {
+    setCachedPortfolioLibrary(res.data.portfolioLibrary);
+  }
+  return res;
+};
+
+export const updateSettings = async (data) => {
+  const res = await apiClient.put('/settings', data);
+  if (res.data?.portfolioLibrary?.categories?.length) {
+    setCachedPortfolioLibrary(res.data.portfolioLibrary);
+  }
+  return res;
+};
 
 // LinkedIn Endpoints
 export const getLinkedInContacts = (params) => apiClient.get('/linkedin', { params });

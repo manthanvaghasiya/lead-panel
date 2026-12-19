@@ -1,13 +1,15 @@
 import { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { getLeads, createLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
+import { getLeads, createLead, updateLead, bulkActionLeads, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
+import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
+import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
-import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, Calendar, Star } from 'lucide-react';
+import { Search, Plus, Filter, MoreHorizontal, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, Calendar, Star, MapPin, Globe } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube } from 'react-icons/fa';
 
 const getLeadSocialSnapshot = (lead) => {
@@ -59,6 +61,10 @@ function LeadsList() {
   const [logModalLead, setLogModalLead] = useState(null);
   const [contactActionLead, setContactActionLead] = useState(null);
   const [contactActionType, setContactActionType] = useState(null);
+  const [whatsappToastLead, setWhatsappToastLead] = useState(null);
+  const [quickTab, setQuickTab] = useState('all'); // 'all' | 'new' | 'hot' | 'today' | 'top_rated'
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
 
@@ -106,9 +112,76 @@ function LeadsList() {
       setContactActionType(type);
     } else if (numbers.length === 1) {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
+      if (type === 'whatsapp') {
+        if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
+          setWhatsappToastLead(lead);
+        }
+      }
     } else {
       alert('No valid mobile number found.');
+    }
+  };
+
+  const handleInlinePatch = async (leadId, patch) => {
+    setLeads((prev) =>
+      (Array.isArray(prev) ? prev : []).map((l) =>
+        getLeadId(l) === leadId ? { ...l, ...patch } : l
+      )
+    );
+    try {
+      const { data } = await updateLead(leadId, patch);
+      if (data?._id) {
+        setLeads((prev) =>
+          (Array.isArray(prev) ? prev : []).map((l) =>
+            getLeadId(l) === leadId ? data : l
+          )
+        );
+      }
+    } catch (err) {
+      console.error('Inline update failed:', err);
+      fetchLeads();
+    }
+  };
+
+  const toggleSelectId = (leadId) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(leadId)) next.delete(leadId);
+      else next.add(leadId);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = visibleLeads.map(getLeadId).filter(Boolean);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const runBulkAction = async (action, value) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    if (action === 'delete' && !window.confirm(`Permanently delete ${ids.length} selected leads?`)) {
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      await bulkActionLeads({ ids, action, value });
+      setSelectedIds(new Set());
+      await fetchLeads();
+    } catch (err) {
+      console.error('Bulk action error:', err);
+      alert(err.response?.data?.message || 'Bulk action failed.');
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -192,13 +265,41 @@ function LeadsList() {
       if (filters.era === 'new' && (lead.isOldData || lead.status?.trim().toLowerCase() !== 'new')) return false;
       if (filters.era === 'old' && !lead.isOldData) return false;
 
+      // 11. Quick Tab Filter
+      if (quickTab === 'new' && (lead.isOldData || lead.status?.trim().toLowerCase() !== 'new')) return false;
+      if (quickTab === 'hot' && lead.type !== 'Hot') return false;
+      if (quickTab === 'today') {
+        if (!lead.followupDate || lead.status === 'Won' || lead.status === 'Lost' || lead.status === 'Permanently Lost') return false;
+        const d = new Date(lead.followupDate);
+        const endOfToday = new Date();
+        endOfToday.setHours(23, 59, 59, 999);
+        if (isNaN(d.getTime()) || d > endOfToday) return false;
+      }
+      if (quickTab === 'top_rated') {
+        const { rating } = getLeadSocialSnapshot(lead);
+        if (!rating || parseFloat(rating) < 4.5) return false;
+      }
+
       return true;
     });
-  }, [safeLeads, search, filters, user?.role]);
+  }, [safeLeads, search, filters, user?.role, quickTab]);
+
+  const quickTabCounts = useMemo(() => {
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    const active = safeLeads.filter((l) => l.status !== 'Won' && l.status !== 'Lost' && l.status !== 'Permanently Lost');
+    return {
+      all: active.length,
+      new: active.filter((l) => !l.isOldData && l.status?.trim().toLowerCase() === 'new').length,
+      hot: active.filter((l) => l.type === 'Hot').length,
+      today: active.filter((l) => l.followupDate && new Date(l.followupDate) <= endOfToday).length,
+      top_rated: active.filter((l) => parseFloat(getLeadSocialSnapshot(l).rating) >= 4.5).length,
+    };
+  }, [safeLeads]);
 
   useEffect(() => {
     setVisibleCount(50);
-  }, [search, filters]);
+  }, [search, filters, quickTab]);
 
   const visibleLeads = useMemo(() => filteredLeads.slice(0, visibleCount), [filteredLeads, visibleCount]);
 
@@ -364,38 +465,160 @@ function LeadsList() {
 
 
 
+      {/* Quick Calling Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 mb-3">
+        {[
+          { key: 'all', label: 'All Active', count: quickTabCounts.all },
+          { key: 'new', label: '✨ New To Call', count: quickTabCounts.new },
+          { key: 'hot', label: '🔥 Hot Priority', count: quickTabCounts.hot },
+          { key: 'today', label: '📅 Due Today', count: quickTabCounts.today },
+          { key: 'top_rated', label: '⭐ 4.5★+', count: quickTabCounts.top_rated },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setQuickTab(tab.key)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+              quickTab === tab.key
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              quickTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+            }`}>
+              {tab.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Bulk Action Toolbar */}
+      {selectedIds.size > 0 && (
+        <div className="mb-3 bg-indigo-900 text-white rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <span className="px-2 py-0.5 bg-indigo-500 rounded-md">{selectedIds.size} selected</span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="text-indigo-200 hover:text-white underline font-medium"
+            >
+              Clear
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              disabled={bulkBusy}
+              defaultValue=""
+              onChange={(e) => {
+                if (e.target.value) {
+                  runBulkAction('status', e.target.value);
+                  e.target.value = '';
+                }
+              }}
+              className="bg-slate-800 border border-indigo-400/40 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none"
+            >
+              <option value="">Set Status...</option>
+              <option value="New">New</option>
+              <option value="Pending">Pending</option>
+              <option value="In Process">In Process</option>
+              <option value="Send Detail">Send Detail</option>
+              <option value="Follow-up Letter">Follow-up Letter</option>
+              <option value="Contacted">Contacted</option>
+              <option value="Won">Won</option>
+              <option value="Lost">Lost</option>
+            </select>
+
+            <select
+              disabled={bulkBusy}
+              defaultValue=""
+              onChange={(e) => {
+                if (e.target.value) {
+                  runBulkAction('type', e.target.value);
+                  e.target.value = '';
+                }
+              }}
+              className="bg-slate-800 border border-indigo-400/40 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none"
+            >
+              <option value="">Set Type...</option>
+              <option value="Hot">🔥 Hot</option>
+              <option value="Warm">☀️ Warm</option>
+              <option value="Cold">❄️ Cold</option>
+            </select>
+
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => runBulkAction('archive')}
+              className="px-2.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 rounded-lg text-xs font-bold transition-colors"
+            >
+              Move to Old Data
+            </button>
+
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => runBulkAction('delete')}
+              className="px-2.5 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 rounded-lg text-xs font-bold transition-colors"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Leads Table (Desktop) */}
       <div className="hidden md:flex flex-1 flex-col -mx-4 sm:mx-0 overflow-hidden">
         <div id="leads-desktop-scroll" className="overflow-y-auto overflow-x-auto flex-1 bg-white sm:rounded-xl sm:border sm:border-slate-200 shadow-sm">
-          <table className="w-full text-left border-collapse table-fixed min-w-[1080px]">
+          <table className="w-full text-left border-collapse table-fixed min-w-[1140px]">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-border bg-slate-50 text-xs uppercase tracking-wider text-slate-500 shadow-sm">
-                <th className="px-4 py-4 font-semibold w-[21%]">Lead Profile</th>
+                <th className="px-3 py-4 w-[40px]">
+                  <input
+                    type="checkbox"
+                    checked={visibleLeads.length > 0 && visibleLeads.every((l) => selectedIds.has(getLeadId(l)))}
+                    onChange={toggleSelectAllVisible}
+                    className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
+                    title="Select all visible leads"
+                  />
+                </th>
+                <th className="px-3 py-4 font-semibold w-[21%]">Lead Profile</th>
                 <th className="px-3 py-4 font-semibold w-[13%]">Contact Info</th>
-                <th className="px-3 py-4 font-semibold w-[14%]">Rating & IG</th>
-                <th className="px-3 py-4 font-semibold w-[7%]">Type</th>
-                <th className="px-3 py-4 font-semibold w-[15%]">Status</th>
-                <th className="px-4 py-4 font-semibold w-[20%]">Latest Activity</th>
-                <th className="px-4 py-4 font-semibold w-[10%] text-right">Actions</th>
+                <th className="px-3 py-4 font-semibold w-[13%]">Rating & IG</th>
+                <th className="px-2 py-4 font-semibold w-[8%]">Type</th>
+                <th className="px-2 py-4 font-semibold w-[14%]">Status</th>
+                <th className="px-3 py-4 font-semibold w-[18%]">Latest Activity</th>
+                <th className="px-3 py-4 font-semibold w-[13%] text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="p-12 text-center text-slate-500 font-medium">Loading leads...</td>
+                  <td colSpan="8" className="p-12 text-center text-slate-500 font-medium">Loading leads...</td>
                 </tr>
               ) : filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
+                  <td colSpan="8" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
                 </tr>
               ) : (
                 visibleLeads.map((lead) => {
                   const leadId = getLeadId(lead);
                   const { rating, reviews, instagram, instagramFollowers, youtubeSubscribers } = getLeadSocialSnapshot(lead);
+                  const isChecked = selectedIds.has(leadId);
                   return (
-                    <tr key={leadId || lead._id} className="hover:bg-slate-50/80 transition-all duration-200 group">
+                    <tr key={leadId || lead._id} className={`hover:bg-slate-50/80 transition-all duration-200 group ${isChecked ? 'bg-indigo-50/40' : ''}`}>
+                      {/* Checkbox */}
+                      <td className="px-3 py-3 align-top pt-4">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelectId(leadId)}
+                          className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
+                        />
+                      </td>
                       {/* 1. Lead Profile */}
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <div className="flex items-center gap-3">
                           <div className="flex flex-col min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -502,29 +725,60 @@ function LeadsList() {
                       </div>
                     </td>
 
-                    {/* 4. Type (Square Badge) */}
+                    {/* 4. Type (1-Click Inline Dropdown) */}
+                    <td className="px-2 py-3">
+                      <select
+                        value={lead.type || 'Cold'}
+                        onChange={(e) => handleInlinePatch(leadId, { type: e.target.value })}
+                        className={`px-2 py-1 rounded-md text-xs font-bold border cursor-pointer outline-none transition-colors ${
+                          lead.type?.toLowerCase() === 'hot'
+                            ? 'bg-red-50 text-red-600 border-red-200'
+                            : lead.type?.toLowerCase() === 'warm'
+                            ? 'bg-orange-50 text-orange-600 border-orange-200'
+                            : lead.type?.toLowerCase() === 'won'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : lead.type?.toLowerCase() === 'lost'
+                            ? 'bg-slate-100 text-slate-600 border-slate-200'
+                            : 'bg-blue-50 text-blue-600 border-blue-200'
+                        }`}
+                      >
+                        <option value="Hot">Hot</option>
+                        <option value="Warm">Warm</option>
+                        <option value="Cold">Cold</option>
+                        <option value="Won">Won</option>
+                        <option value="Lost">Lost</option>
+                      </select>
+                    </td>
+
+                    {/* 5. Status (1-Click Inline Dropdown) */}
+                    <td className="px-2 py-3 whitespace-nowrap">
+                      <select
+                        value={lead.status || 'Pending'}
+                        onChange={(e) => handleInlinePatch(leadId, { status: e.target.value })}
+                        className={`w-full max-w-[148px] px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer outline-none transition-colors ${
+                          lead.status?.toLowerCase() === 'won'
+                            ? 'bg-green-50 text-green-700 border-green-200'
+                            : lead.status?.toLowerCase().includes('lost')
+                            ? 'bg-slate-100 text-slate-600 border-slate-200'
+                            : lead.status?.toLowerCase() === 'new'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                        }`}
+                      >
+                        <option value="New">New</option>
+                        <option value="Pending">Pending</option>
+                        <option value="In Process">In Process</option>
+                        <option value="Send Detail">Send Detail</option>
+                        <option value="Follow-up Letter">Follow-up Letter</option>
+                        <option value="Contacted">Contacted</option>
+                        <option value="Won">Won</option>
+                        <option value="Lost">Lost</option>
+                        <option value="Permanently Lost">Permanently Lost</option>
+                      </select>
+                    </td>
+
+                    {/* 6. Latest Activity */}
                     <td className="px-3 py-3">
-                      <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-bold border 
-                        ${lead.type?.toLowerCase() === 'hot' ? 'bg-red-50 text-red-600 border-red-200' :
-                          lead.type?.toLowerCase() === 'warm' ? 'bg-orange-50 text-orange-600 border-orange-200' :
-                          'bg-blue-50 text-blue-600 border-blue-200'}`}>
-                        {lead.type || 'Cold'}
-                      </span>
-                    </td>
-
-                    {/* 4. Status (Pill Badge with Circle Dot) */}
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border max-w-full
-                        ${lead.status?.toLowerCase() === 'won' ? 'bg-green-50 text-green-700 border-green-200' : 
-                          lead.status?.toLowerCase() === 'lost' ? 'bg-slate-100 text-slate-600 border-slate-200' : 
-                          'bg-cyan-50 text-cyan-700 border-cyan-200'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${lead.status?.toLowerCase() === 'won' ? 'bg-green-500' : lead.status?.toLowerCase() === 'lost' ? 'bg-slate-400' : 'bg-cyan-500 animate-pulse'}`}></span>
-                        <span className="truncate">{lead.status || 'Pending'}</span>
-                      </span>
-                    </td>
-
-                    {/* 5. Latest Activity */}
-                    <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1 max-w-full">
                         <span className="text-xs text-slate-500 line-clamp-2 leading-relaxed break-words max-w-full">
                           {lead.callLogs && lead.callLogs.length > 0 
@@ -541,33 +795,15 @@ function LeadsList() {
                       </div>
                     </td>
 
-                    {/* 6. Actions */}
+                    {/* 7. Actions (Always Visible for 1-Click Speed) */}
                     <td className="px-3 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button 
-                          onClick={(e) => {
-                            e.preventDefault();
-                            const query = encodeURIComponent(`${lead.name} ${lead.mobile || ''}`);
-                            window.open(`https://www.google.com/search?q=${query}`, '_blank');
-                          }}
-                          className="p-1.5 bg-cyan-50 text-cyan-600 rounded-md hover:bg-cyan-100 transition-colors border border-cyan-200 shadow-sm"
-                          title="Google Search"
-                        >
-                          <Search size={12} />
-                        </button>
+                      <div className="flex items-center justify-end gap-1 flex-wrap">
                         <button 
                           onClick={(e) => handleContactClick(e, lead, 'call')}
                           className="p-1.5 bg-blue-50 text-blue-600 rounded-md hover:bg-blue-100 transition-colors border border-blue-200 shadow-sm"
                           title="Call"
                         >
                           <FaPhoneAlt size={12} />
-                        </button>
-                        <button 
-                          onClick={() => handleDeleteLead(lead._id)}
-                          className="p-1.5 bg-red-50 text-red-600 rounded-md hover:bg-red-100 transition-colors border border-red-200 shadow-sm"
-                          title="Delete Lead"
-                        >
-                          <Trash2 size={14} />
                         </button>
                         <button 
                           onClick={(e) => handleContactClick(e, lead, 'whatsapp')}
@@ -583,6 +819,28 @@ function LeadsList() {
                         >
                           <MessageSquarePlus size={14} />
                         </button>
+                        {lead.mapsUrl && (
+                          <a
+                            href={lead.mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 bg-amber-50 text-amber-600 rounded-md hover:bg-amber-100 transition-colors border border-amber-200 shadow-sm"
+                            title="Open Google Maps"
+                          >
+                            <MapPin size={13} />
+                          </a>
+                        )}
+                        {lead.website && (
+                          <a
+                            href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 bg-cyan-50 text-cyan-600 rounded-md hover:bg-cyan-100 transition-colors border border-cyan-200 shadow-sm"
+                            title={lead.website}
+                          >
+                            <Globe size={13} />
+                          </a>
+                        )}
                         <Link 
                           to={`/leads/${leadId}`}
                           onMouseEnter={prefetchLeadDetail}
@@ -592,6 +850,13 @@ function LeadsList() {
                         >
                           <Eye size={14} />
                         </Link>
+                        <button 
+                          onClick={() => handleDeleteLead(lead._id)}
+                          className="p-1.5 bg-red-50 text-red-600 rounded-md hover:bg-red-100 transition-colors border border-red-200 shadow-sm opacity-60 hover:opacity-100"
+                          title="Delete Lead"
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -816,17 +1081,23 @@ function LeadsList() {
           }}
         />
       )}
+
+      {/* 1-Click WhatsApp Auto-Log Toast */}
+      <WhatsAppAutoLogToast
+        lead={whatsappToastLead}
+        onLogged={(updatedLead) => {
+          if (updatedLead?._id) {
+            setLeads((prev) => prev.map((l) => (getLeadId(l) === updatedLead._id ? updatedLead : l)));
+          }
+          setWhatsappToastLead(null);
+        }}
+        onDismiss={() => setWhatsappToastLead(null)}
+      />
     </div>
   );
 }
 
 function AddLeadModal({ onClose, onSuccess }) {
-  const getOffsetDateStr = (days = 1) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  };
 
   const [step, setStep] = useState(1);
   const modalBodyRef = useRef(null);
@@ -916,8 +1187,29 @@ function AddLeadModal({ onClose, onSuccess }) {
 
   const handleMagicFill = async () => {
     if (!magicText.trim() && !imagePayload) return;
+
+    // Instant 0ms local text extraction before waiting for Gemini
+    let localBase = formData;
+    let localFilled = [];
+    if (magicText.trim() && !imagePayload) {
+      const quickData = clientHeuristicLeadExtract(magicText);
+      const quickMerged = mergeMagicFillLeadData(formData, quickData, false);
+      localBase = quickMerged.nextFormData;
+      localFilled = quickMerged.filledFields;
+      if (localFilled.length > 0) {
+        setFormData(localBase);
+        setMagicFeedback({
+          type: 'success',
+          text: `Instant-filled ${localFilled.join(', ')}${(!localBase.ownerName || !localBase.businessType) ? ' — enriching remaining details...' : '.'}`
+        });
+        if (localBase.name && localBase.mobile && localBase.businessType && localBase.ownerName) {
+          return;
+        }
+      }
+    }
+
     setExtracting(true);
-    setMagicFeedback(null);
+    if (localFilled.length === 0) setMagicFeedback(null);
     try {
       const { data } = await extractLeadFromText(
         magicText,
@@ -925,13 +1217,14 @@ function AddLeadModal({ onClose, onSuccess }) {
         imagePayload?.mimeType || null
       );
 
-      const { nextFormData, filledFields } = mergeMagicFillLeadData(formData, data, false);
+      const { nextFormData, filledFields } = mergeMagicFillLeadData(localBase, data, false);
+      const totalFilled = Array.from(new Set([...localFilled, ...filledFields]));
       setFormData(nextFormData);
 
-      if (filledFields.length > 0) {
+      if (totalFilled.length > 0) {
         setMagicFeedback({
           type: 'success',
-          text: `Auto-filled ${filledFields.length} field${filledFields.length > 1 ? 's' : ''}: ${filledFields.join(', ')}. Review below & Save.`
+          text: `Auto-filled ${totalFilled.length} field${totalFilled.length > 1 ? 's' : ''}: ${totalFilled.join(', ')}. Review below & Save.`
         });
       } else {
         setMagicFeedback({
@@ -941,18 +1234,12 @@ function AddLeadModal({ onClose, onSuccess }) {
       }
     } catch (err) {
       console.error(err);
-      // Client-side heuristic fallback when text was entered and API failed
-      if (magicText.trim() && !imagePayload) {
-        const fallbackData = clientHeuristicLeadExtract(magicText);
-        const { nextFormData, filledFields } = mergeMagicFillLeadData(formData, fallbackData, false);
-        if (filledFields.length > 0) {
-          setFormData(nextFormData);
-          setMagicFeedback({
-            type: 'warning',
-            text: `AI offline — used smart local parser (${filledFields.join(', ')}). Please verify fields below.`
-          });
-          return;
-        }
+      if (localFilled.length > 0) {
+        setMagicFeedback({
+          type: 'warning',
+          text: `Instant parser filled (${localFilled.join(', ')}). Review fields below.`
+        });
+        return;
       }
       const msg = err.response?.data?.message || err.message || 'Failed to extract data. Make sure AI is configured properly.';
       setMagicFeedback({ type: 'error', text: msg });
@@ -1721,6 +2008,20 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
           </div>
 
           <form id="callLogForm" onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <CallOutcomeQuickBar
+              selectedDate={formData.nextFollowup}
+              onSelectDate={(dateStr) => setFormData((prev) => ({ ...prev, nextFollowup: dateStr }))}
+              onApplyPreset={(preset) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  note: preset.note,
+                  statusAtTime: preset.status || prev.statusAtTime,
+                  typeAtTime: preset.type || prev.typeAtTime,
+                  nextFollowup: preset.days ? getOffsetDateStr(preset.days) : '',
+                }))
+              }
+            />
+
             <div>
               <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Notes</label>
               <textarea 
