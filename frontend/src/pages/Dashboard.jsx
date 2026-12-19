@@ -1,14 +1,16 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useContext } from 'react';
 import { Link } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
 import { Users, PhoneCall, CheckCircle, TrendingUp, AlertCircle, Clock, ArrowRight, Activity, MessageSquare, Phone, ChevronRight, Target } from 'lucide-react';
 import { getLeads, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { getLeadId } from './LeadsList';
-import { buildWhatsAppUrl, getLeadWhatsAppMessage } from '../utils/contactUtils';
+import { buildWhatsAppUrl, getLeadWhatsAppMessage, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area } from 'recharts';
 
 function Dashboard() {
+  const { user } = useContext(AuthContext);
   const [leads, setLeads] = useState(() => getCachedLeads() || []);
   const [loading, setLoading] = useState(() => !getCachedLeads());
   const [actionTab, setActionTab] = useState('due');
@@ -367,7 +369,9 @@ function Dashboard() {
                           <Link to={`/leads/${getLeadId(lead)}`} className="text-base font-bold text-slate-900 hover:text-indigo-600 truncate block transition-colors">
                             {lead.name}
                           </Link>
-                          <div className="text-sm text-slate-500 mt-0.5 truncate">{lead.mobile}</div>
+                          <div className="text-sm text-slate-500 mt-0.5 truncate">
+                            {getCleanOwnerName(lead.ownerName) ? `${getCleanOwnerName(lead.ownerName)} • ` : ''}{lead.mobile}
+                          </div>
                           {lead.callLogs?.length > 0 && (
                             <div className="text-xs text-slate-400 mt-1.5 truncate max-w-[250px] md:max-w-sm flex items-center gap-1.5">
                               <MessageSquare size={12} className="shrink-0" />
@@ -450,13 +454,15 @@ function Dashboard() {
                           ✨ New
                         </span>
                       ) : null}
-                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
-                        lead.department === 'marketing'
-                          ? 'bg-purple-50 text-purple-700 border-purple-200'
-                          : 'bg-blue-50 text-blue-700 border-blue-200'
-                      }`}>
-                        {lead.department === 'marketing' ? '📢 Mkt' : '💻 Tech'}
-                      </span>
+                      {shouldShowDeptBadge(user?.role, lead.department) && (
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                          lead.department === 'marketing'
+                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                        }`}>
+                          {lead.department === 'marketing' ? '📢 Mkt' : '💻 Tech'}
+                        </span>
+                      )}
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border 
                         ${lead.type === 'Hot' ? 'bg-rose-50 text-rose-600 border-rose-100' : 
                           lead.type === 'Warm' ? 'bg-amber-50 text-amber-600 border-amber-100' : 

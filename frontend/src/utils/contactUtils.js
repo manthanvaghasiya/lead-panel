@@ -196,3 +196,17 @@ export const CALL_OUTCOME_PRESETS = [
     days: null,
   },
 ];
+
+export const shouldShowDeptBadge = (userRole, leadDepartment) => {
+  if (!leadDepartment) return false;
+  if (userRole === 'admin' || userRole === 'oldata') return true;
+  if (userRole && leadDepartment === userRole) return false;
+  return Boolean(userRole && leadDepartment !== userRole);
+};
+
+export const getCleanOwnerName = (ownerName) => {
+  if (!ownerName || typeof ownerName !== 'string') return '';
+  const trimmed = ownerName.trim();
+  if (!trimmed || /^(n\/a|na|none|-|—)$/i.test(trimmed)) return '';
+  return trimmed;
+};

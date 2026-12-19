@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useContext, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight } from 'lucide-react';
+import { AuthContext } from '../context/AuthContext';
+import { ArrowLeft, Phone, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
@@ -14,6 +15,7 @@ const UpdateLeadModal = lazy(() => import('../components/Modals/UpdateLeadModal'
 function LeadDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useContext(AuthContext);
   const cachedMatch = getCachedLeadById(id);
   const [lead, setLead] = useState(cachedMatch);
   const [loading, setLoading] = useState(!cachedMatch);
@@ -434,15 +436,28 @@ function LeadDetail() {
                     ✨ New Data
                   </span>
                 ) : null}
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-md border ${
-                  lead.department === 'marketing'
-                    ? 'bg-purple-50 text-purple-700 border-purple-200'
-                    : 'bg-blue-50 text-blue-700 border-blue-200'
-                }`}>
-                  {lead.department === 'marketing' ? '📢 Marketing Dept' : '💻 Tech Dept'}
-                </span>
+                {shouldShowDeptBadge(user?.role, lead.department) && (
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-md border ${
+                    lead.department === 'marketing'
+                      ? 'bg-purple-50 text-purple-700 border-purple-200'
+                      : lead.department === 'google'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-blue-50 text-blue-700 border-blue-200'
+                  }`}>
+                    {lead.department === 'marketing' ? '📢 Marketing Dept' : lead.department === 'google' ? '📍 Google Dept' : '💻 Tech Dept'}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2 md:gap-3 mt-1 text-xs md:text-sm font-medium text-slate-500 flex-wrap">
+                {getCleanOwnerName(lead.ownerName) && (
+                  <>
+                    <span className="flex items-center gap-1 text-slate-700 truncate">
+                      <User size={14} className="text-slate-400 shrink-0" />
+                      <span className="truncate max-w-[140px] sm:max-w-none">{getCleanOwnerName(lead.ownerName)}</span>
+                    </span>
+                    <span className="text-slate-300 hidden sm:inline">•</span>
+                  </>
+                )}
                 {lead.businessType && (
                   <>
                     <span className="flex items-center gap-1 text-slate-700 truncate">

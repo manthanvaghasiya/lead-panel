@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { Link } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
 import { getLeads, updateLead, getCachedLeads } from '../api/apiClient';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
-import { Search, Plus, Filter, MoreHorizontal, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, LayoutGrid, Calendar, Edit } from 'lucide-react';
+import { Search, Plus, Filter, MoreHorizontal, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, LayoutGrid, Calendar, Edit, User } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 import { AddCallLogModal, ViewLogsModal, getLeadId } from './LeadsList';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 
 function Pipeline() {
+  const { user } = useContext(AuthContext);
   const [leads, setLeads] = useState(() => getCachedLeads() || []);
   const [loading, setLoading] = useState(() => !getCachedLeads());
   const [search, setSearch] = useState('');
@@ -218,6 +220,12 @@ function Pipeline() {
                             <Link to={`/leads/${leadId}`} className="font-bold text-sm text-slate-900 truncate hover:text-cyan-600 transition-colors">
                               {lead.name}
                             </Link>
+                            {getCleanOwnerName(lead.ownerName) && (
+                              <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                <User size={10} className="text-slate-400 shrink-0" />
+                                <span className="truncate">{getCleanOwnerName(lead.ownerName)}</span>
+                              </span>
+                            )}
                             <div className="flex items-center gap-1 mt-1 flex-wrap">
                               {lead.isOldData ? (
                                 <span className="text-[8px] font-bold px-1 py-0.2 rounded border bg-amber-50 text-amber-700 border-amber-200">
@@ -228,15 +236,17 @@ function Pipeline() {
                                   ✨ New
                                 </span>
                               ) : null}
-                              <span className={`text-[8px] font-bold px-1 py-0.2 rounded border ${
-                                lead.department === 'marketing'
-                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                  : lead.department === 'google'
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-blue-50 text-blue-700 border-blue-200'
-                              }`}>
-                                {lead.department === 'marketing' ? '📢 Mkt' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
-                              </span>
+                              {shouldShowDeptBadge(user?.role, lead.department) && (
+                                <span className={`text-[8px] font-bold px-1 py-0.2 rounded border ${
+                                  lead.department === 'marketing'
+                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                    : lead.department === 'google'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                                }`}>
+                                  {lead.department === 'marketing' ? '📢 Mkt' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
+                                </span>
+                              )}
                             </div>
                             <span className="text-xs font-medium text-slate-500 mt-1">{lead.mobile}</span>
                           </div>

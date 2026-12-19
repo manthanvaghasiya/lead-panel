@@ -3,13 +3,13 @@ import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
-import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe } from 'lucide-react';
+import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe, User } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube, FaFacebook, FaLinkedin } from 'react-icons/fa';
 
 const toExternalUrl = (raw, platform = '') => {
@@ -538,6 +538,8 @@ function LeadsList() {
                   const hasAnySocialOrWeb = Boolean(
                     rating || reviews || instagramFollowers || instagramUrl || facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl
                   );
+                  const ownerName = getCleanOwnerName(lead.ownerName);
+                  const showDept = shouldShowDeptBadge(user?.role, lead.department);
                   return (
                     <tr key={leadId || lead._id} className="hover:bg-slate-50/80 transition-all duration-200 group">
                       {/* 1. Lead Profile */}
@@ -562,16 +564,24 @@ function LeadsList() {
                                   ✨ New Data
                                 </span>
                               ) : null}
-                              <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
-                                lead.department === 'marketing'
-                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                  : lead.department === 'google'
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-blue-50 text-blue-700 border-blue-200'
-                              }`}>
-                                {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
-                              </span>
+                              {showDept && (
+                                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
+                                  lead.department === 'marketing'
+                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                    : lead.department === 'google'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                                }`}>
+                                  {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
+                                </span>
+                              )}
                             </div>
+                          {ownerName && (
+                            <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                              <User size={11} className="text-slate-400 shrink-0" />
+                              <span className="truncate">{ownerName}</span>
+                            </span>
+                          )}
                           <span className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
                             {lead.source}
                             {lead.leadOrigin && (
@@ -908,6 +918,8 @@ function LeadsList() {
             const hasMobileSocialOrWeb = Boolean(
               rating || reviews || instagramFollowers || instagramUrl || facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl
             );
+            const ownerName = getCleanOwnerName(lead.ownerName);
+            const showDept = shouldShowDeptBadge(user?.role, lead.department);
             return (
               <div key={leadId || lead._id} className="bg-white p-4 border border-slate-100 rounded-xl shadow-sm flex flex-col gap-3">
                 <div className="flex justify-between items-start gap-2">
@@ -920,6 +932,12 @@ function LeadsList() {
                     >
                       {lead.name}
                     </Link>
+                    {ownerName && (
+                      <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                        <User size={11} className="text-slate-400 shrink-0" />
+                        <span className="truncate">{ownerName}</span>
+                      </span>
+                    )}
                     <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                       {lead.isOldData ? (
                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-amber-50 text-amber-700 border-amber-200">
@@ -930,15 +948,17 @@ function LeadsList() {
                           ✨ New Data
                         </span>
                       ) : null}
-                      <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
-                        lead.department === 'marketing'
-                          ? 'bg-purple-50 text-purple-700 border-purple-200'
-                          : lead.department === 'google'
-                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                          : 'bg-blue-50 text-blue-700 border-blue-200'
-                      }`}>
-                        {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
-                      </span>
+                      {showDept && (
+                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                          lead.department === 'marketing'
+                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                            : lead.department === 'google'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                        }`}>
+                          {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
+                        </span>
+                      )}
                       {lead.leadOrigin && (
                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-indigo-50 text-indigo-700 border-indigo-200">
                           {lead.leadOrigin}

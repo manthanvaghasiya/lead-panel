@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit } from 'lucide-react';
+import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit, User } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 import { getLeads, deleteLead, updateLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getCleanOwnerName } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -143,6 +143,12 @@ function FollowUps() {
                           <Link to={`/leads/${leadId}`} className="font-semibold text-slate-900 hover:text-cyan-600 hover:underline truncate">
                             {lead.name}
                           </Link>
+                          {getCleanOwnerName(lead.ownerName) && (
+                            <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                              <User size={11} className="text-slate-400 shrink-0" />
+                              <span className="truncate">{getCleanOwnerName(lead.ownerName)}</span>
+                            </span>
+                          )}
                           <span className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
                             {lead.source}
                             {lead.followupDate && (
