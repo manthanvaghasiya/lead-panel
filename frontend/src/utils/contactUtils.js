@@ -60,10 +60,92 @@ export const defaultWhatsappMessage = `જય શ્રી કૃષ્ણ, Webi
 
 સાહેબ, એકવાર શાંતિથી આ શોરૂમની સાઇટ્સ જોજો—એની સ્પીડ અને પ્રીમિયમ લુક ચેક કરજો. તમારા શોરૂમને આવો જ ડિજિટલ લુક આપવો છે. આપના રિપ્લાયની રાહ રહેશે. આભાર!`;
 
+export const formatWhatsAppPointWise = (rawMessage) => {
+  if (!rawMessage || typeof rawMessage !== 'string') return '';
+  const text = rawMessage.trim();
+  if (!text) return '';
+
+  // Already multi-line structured (e.g. defaultWhatsappMessage or already bulleted)
+  if ((text.match(/\n/g) || []).length >= 2) {
+    return text;
+  }
+
+  let body = text;
+  let signature = '';
+  const sigMatch = body.match(/\s+[—-]\s*(Manthan[^—\n]*)$/i);
+  if (sigMatch) {
+    signature = `— ${sigMatch[1].trim()}`;
+    body = body.slice(0, sigMatch.index).trim();
+  }
+
+  // Extract live work / reference links block if present inline
+  let linksSection = '';
+  let closingTail = '';
+  const workMatch = body.match(/(Relevant live work|Our live work|Live work|Reference style|Live Examples?):\s*(.+)$/i);
+  if (workMatch) {
+    const beforeWork = body.slice(0, workMatch.index).trim();
+    const afterLabel = workMatch[2].trim();
+    const splitDash = afterLabel.split(/\s+[—]\s+/);
+    const linkChunk = (splitDash[0] || '').trim();
+    if (splitDash.length > 1) {
+      closingTail = splitDash.slice(1).join(' — ').trim();
+    }
+
+    const linkItems = linkChunk
+      .split(/\s*\|\s*|\s*•\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (linkItems.length > 0) {
+      linksSection = `🔗 ${workMatch[1].trim()}:\n${linkItems.map((u) => `• ${u}`).join('\n')}`;
+      body = beforeWork;
+    }
+  }
+
+  // Split remaining prose cleanly into opening greeting + crisp bullets (preserving Mr., Dr., Pvt., Ltd., etc.)
+  const ABBR_TOKEN = '\u0000';
+  const protectedBody = body.replace(/\b(Mr|Mrs|Ms|Dr|Sr|Jr|Pvt|Ltd|Inc|Co|St|Rd|No|Ft|Sq)\./gi, `$1${ABBR_TOKEN}`);
+  const sentences = protectedBody
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9\u0A80-\u0AFF])/)
+    .map((s) => s.replaceAll(ABBR_TOKEN, '.').trim())
+    .filter(Boolean);
+
+  const lines = [];
+  if (sentences.length > 0) {
+    lines.push(sentences[0]);
+  }
+  const middleBullets = [];
+  for (let i = 1; i < sentences.length; i++) {
+    const s = sentences[i];
+    if (!closingTail && i === sentences.length - 1 && /\?/.test(s) && sentences.length >= 3) {
+      closingTail = s;
+    } else {
+      middleBullets.push(`• ${s}`);
+    }
+  }
+  if (middleBullets.length > 0) {
+    lines.push('');
+    lines.push(...middleBullets);
+  }
+  if (linksSection) {
+    lines.push('');
+    lines.push(linksSection);
+  }
+  if (closingTail) {
+    lines.push('');
+    lines.push(closingTail);
+  }
+  if (signature) {
+    lines.push(signature);
+  }
+
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+};
+
 export const getLeadWhatsAppMessage = (lead) => {
   const custom = lead?.socials?.whatsappMessage;
   if (typeof custom === 'string' && custom.trim()) {
-    return custom.trim();
+    return formatWhatsAppPointWise(custom.trim());
   }
   if (lead?.businessType && !/car|auto|motor|showroom|driving|vehicle/i.test(lead.businessType)) {
     return buildPersonalizedWhatsAppPitch(lead);
@@ -135,21 +217,31 @@ export const buildPersonalizedWhatsAppPitch = (lead) => {
 
   const portfolioMatch = getMatchingPortfolioLinks(businessType, source, summary);
   const sampleLinks = (portfolioMatch.links || []).slice(0, 2);
-  let demoLine = '';
+  const linkLines = [];
   if (sampleLinks.length > 0) {
     const ownLinks = sampleLinks.filter((l) => l.isOwn);
     const refLinks = sampleLinks.filter((l) => !l.isOwn);
-    const parts = [];
-    if (ownLinks.length > 0) {
-      parts.push(`Our live work: ${ownLinks.map((l) => l.url).join(' | ')}`);
-    }
-    if (refLinks.length > 0) {
-      parts.push(`Reference style: ${refLinks.map((l) => l.url).join(' | ')}`);
-    }
-    demoLine = ` ${parts.join(' • ')}`;
+    ownLinks.forEach((l) => linkLines.push(`• Live work: ${l.url}`));
+    refLinks.forEach((l) => linkLines.push(`• Reference sample: ${l.url}`));
+  }
+  if (!linkLines.some((l) => l.includes(portfolioMatch.agencyUrl))) {
+    linkLines.push(`• Agency: ${portfolioMatch.agencyUrl}`);
   }
 
-  const msg = `Hi ${greetingName}, I'm Manthan from Webiox (${portfolioMatch.agencyUrl}). ${proofSentence} ${solutionLine}${demoLine} Open to a quick 2-min demo?`;
+  const lines = [
+    `Hi ${greetingName}, Manthan here from Webiox Digital Solution.`,
+    '',
+    `• What I noticed: ${proofSentence}`,
+    `• What we build: ${solutionLine}`,
+    '',
+    `🔗 Examples:`,
+    ...linkLines,
+    '',
+    `Worth a quick 2-min look? Happy to follow up on a short call tomorrow.`,
+    `— Manthan, Webiox`,
+  ];
+
+  const msg = lines.join('\n');
   return msg.length > 980 ? `${msg.slice(0, 977)}...` : msg;
 };
 
@@ -211,9 +303,83 @@ export const getCleanOwnerName = (ownerName) => {
   return trimmed;
 };
 
+const SCRIPT_STEP_MAP = [
+  { match: /^(trust\s*open|vip\s*open|warm\s*opener|opener)/i, title: 'Trust Open' },
+  { match: /^(local\s*hook|authority\s*hook|hook)/i, title: 'Local Hook' },
+  { match: /^(tell\s*(?:the\s*)?problem|dhandho\s*problem|roi\s*gap|problem|gap)/i, title: 'Tell the Problem' },
+  { match: /^(see\s*(?:to\s*)?(?:the\s*)?solution|show\s*(?:the\s*)?solution|seedhu\s*solution|tech\s*asset|what\s*we\s*build|solution)/i, title: 'See the Solution' },
+  { match: /^(local\s*proof|proof)/i, title: 'Local Proof' },
+  { match: /^(easy\s*close|low-?friction\s*close|whatsapp\s*demo\s*close|close)/i, title: 'Easy Close' },
+];
+
+const normalizeStepTitle = (rawTag) => {
+  const cleaned = String(rawTag || '').replace(/[:\-\]]+$/g, '').trim();
+  const found = SCRIPT_STEP_MAP.find((item) => item.match.test(cleaned));
+  return found ? found.title : cleaned;
+};
+
+export const formatCallScriptSections = (rawScript) => {
+  if (!rawScript || typeof rawScript !== 'string') return [];
+  const text = rawScript.trim();
+  if (!text) return [];
+
+  // Format 1: [TRUST OPEN] ... [LOCAL HOOK] ...
+  const tagRegex = /\[([A-Z0-9\s\-/]+)\]\s*/g;
+  const tagMatches = [...text.matchAll(tagRegex)];
+  if (tagMatches.length >= 2) {
+    const sections = [];
+    for (let i = 0; i < tagMatches.length; i++) {
+      const m = tagMatches[i];
+      const start = m.index + m[0].length;
+      const end = i + 1 < tagMatches.length ? tagMatches[i + 1].index : text.length;
+      const body = text.slice(start, end).trim();
+      if (body) {
+        sections.push({
+          step: sections.length + 1,
+          title: normalizeStepTitle(m[1]),
+          body,
+        });
+      }
+    }
+    if (sections.length > 0) return sections;
+  }
+
+  // Format 2: "1. Trust Open: ..." or "1) Opener: ..."
+  const numberedRegex = /(?:^|\n)\s*(\d+)\s*[.)]\s*([^:\n]+?)\s*:\s*/g;
+  const numMatches = [...text.matchAll(numberedRegex)];
+  if (numMatches.length >= 2) {
+    const sections = [];
+    for (let i = 0; i < numMatches.length; i++) {
+      const m = numMatches[i];
+      const start = m.index + m[0].length;
+      const end = i + 1 < numMatches.length ? numMatches[i + 1].index : text.length;
+      const body = text.slice(start, end).trim();
+      if (body) {
+        sections.push({
+          step: Number(m[1]) || sections.length + 1,
+          title: normalizeStepTitle(m[2]),
+          body,
+        });
+      }
+    }
+    if (sections.length > 0) return sections;
+  }
+
+  return [{ step: 1, title: 'Call Script', body: text }];
+};
+
+export const formatCallScriptPointWiseText = (rawScript) => {
+  const sections = formatCallScriptSections(rawScript);
+  if (sections.length === 0) return '';
+  if (sections.length === 1 && sections[0].title === 'Call Script') {
+    return sections[0].body;
+  }
+  return sections.map((s) => `${s.step}. ${s.title}:\n${s.body}`).join('\n\n');
+};
+
 export const buildDefaultCallingKit = (lead) => {
   if (!lead) {
-    return { leadFacts: '', whatToBuild: '', callScript: '', matchedLinks: [] };
+    return { leadFacts: '', whatToBuild: '', callScript: '', callScriptEnglish: '', callScriptGujarati: '', matchedLinks: [] };
   }
   const owner = getCleanOwnerName(lead.ownerName) || `${lead.name || 'sir'} team`;
   const bizName = lead.name || 'your business';
@@ -257,18 +423,33 @@ export const buildDefaultCallingKit = (lead) => {
   if (ownWork.length > 0) buildParts.push(`Our Live Work: ${ownWork.join(' | ')}`);
   if (refWork.length > 0) buildParts.push(`Design Reference: ${refWork.join(' | ')}`);
 
-  const proofHook = [rating && `${rating} rating`, reviews && `${reviews}`, igFollowers && `${igFollowers} IG followers`].filter(Boolean).join(', ');
-  const scriptLines = [
-    `1. OPENER (10s): "Namaste ${owner}, main Manthan bol raha hoon Webiox Digital Solution (${portfolioMatch.agencyUrl}) se. Maine Google pe ${bizName}${proofHook ? ` dekha (${proofHook})` : ' dekha'} — kaafi strong response hai ${city} mein."`,
-    `2. PROBLEM / GAP (15s): "${!hasRealSite ? 'Dekha ki abhi aapke paas apni khud ki standalone website nahi hai — log har baar call ya Instagram DM pe basic details poochte honge.' : 'Aapki website ko fast mobile inquiry + WhatsApp CRM ke saath upgrade karke zyada direct leads convert ho sakti hain.'}"`,
-    `3. WHAT WE BUILD (20s): "${buildParts[0]}${ownWork.length ? ` Humne ${ownWork[0]} jaisa live system banaya hai.` : ''}"`,
-    `4. WHATSAPP DEMO CLOSE: "Sir main abhi aapko WhatsApp pe 2-minute live demo link bhej doon? Aaram se dekh lijiye, pasand aaye toh kal chhota call kar lenge."`,
-  ];
+  const proofHook = [rating && `${rating}`, reviews && `${reviews}`, igFollowers && `${igFollowers} IG followers`].filter(Boolean).join(' ');
+  const proofDisplay = ownWork.length ? ownWork[0] : (refWork.length ? `${refWork[0]} (design sample)` : portfolioMatch.agencyUrl);
+
+  const gujaratiScript = [
+    `1. Trust Open:\n"Namaste ${owner}, kem cho? Hu Manthan bolu chu, Webiox Digital Solution, Surat mathi. Tamne WhatsApp par nano message ane live kaam moklyu tu — khali 1 minute vaat thai sake?"`,
+    `2. Local Hook:\n"Me joyu ke ${bizName} ne Google par ${proofHook || 'khub saras reviews'} che ${city} ma — etlo saras bharoso banavyo che tame."`,
+    `3. Tell the Problem:\n"${!hasRealSite ? 'Bas ek j gap dekhayu ke potani standalone website nathi — har customer ne call ya WhatsApp par photo, rate ane availability poochhvu pade che, phone busy hoy to inquiry miss thay che.' : 'Tamari haal ni site par fast inquiry ane automated WhatsApp CRM na hova thi ghani leads miss thati hase.'}"`,
+    `4. See the Solution:\n"Ame koi marketing ke ads nathi vechta — ame tamara mate ${buildParts[0]} banavi aapiye chiye jethi dhandho smooth ane automatic chale."`,
+    `5. Local Proof:\n"Ame aa j type ni live system Gujarat na businesses mate banavi che: ${proofDisplay}."`,
+    `6. Easy Close:\n"Hu tamne 2 minute no live demo WhatsApp par mokli dau? Jo kaam nu lage to kaale 5 minute aaram thi vaat kariye — kayo time barabar rahe?"`,
+  ].join('\n\n');
+
+  const englishScript = [
+    `1. Trust Open:\n"Hello ${owner}, Manthan here from Webiox Digital Solution (${portfolioMatch.agencyUrl}). I shared a brief note on WhatsApp — can I take 45 seconds?"`,
+    `2. Local Hook:\n"${bizName} already commands strong local trust in ${city}${proofHook ? ` with ${proofHook}` : ''}."`,
+    `3. Tell the Problem:\n"${!hasRealSite ? 'Without a standalone website, high-intent buyers have to call or message repeatedly for details, and inquiries leak when the phone is busy.' : 'Upgrading your current web flow with faster inquiry capture and WhatsApp automation turns existing traffic into direct bookings.'}"`,
+    `4. See the Solution:\n"We don't pitch marketing ads — we build ${buildParts[0]}"`,
+    `5. Local Proof:\n"You can check our live reference work here: ${proofDisplay}."`,
+    `6. Easy Close:\n"Shall I drop a 2-minute live walkthrough link on WhatsApp so you can review it at ease, and we can connect tomorrow?"`,
+  ].join('\n\n');
 
   return {
     leadFacts: factLines.join('\n'),
     whatToBuild: buildParts.join('\n'),
-    callScript: scriptLines.join('\n\n'),
+    callScript: gujaratiScript,
+    callScriptEnglish: englishScript,
+    callScriptGujarati: gujaratiScript,
     matchedLinks: sampleLinks,
   };
 };

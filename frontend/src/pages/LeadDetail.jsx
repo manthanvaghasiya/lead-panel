@@ -5,7 +5,7 @@ import { ArrowLeft, Phone, PhoneCall, Calendar, Clock, MapPin, Briefcase, Activi
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
@@ -163,12 +163,17 @@ function LeadDetail() {
   const defaultCallingKit = useMemo(() => buildDefaultCallingKit(lead), [lead]);
   const displayLeadFacts = lead?.socials?.leadFacts?.trim() || defaultCallingKit.leadFacts;
   const displayWhatToBuild = lead?.socials?.whatToBuild?.trim() || defaultCallingKit.whatToBuild;
-  const englishScript = lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim() || defaultCallingKit.callScript;
-  const gujaratiScript = lead?.socials?.callScriptGujarati?.trim() || defaultCallingKit.callScript;
+  const englishScript = lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim() || defaultCallingKit.callScriptEnglish || defaultCallingKit.callScript;
+  const gujaratiScript = lead?.socials?.callScriptGujarati?.trim() || defaultCallingKit.callScriptGujarati || defaultCallingKit.callScript;
   const hasSavedEnglish = Boolean(lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim());
   const hasSavedGujarati = Boolean(lead?.socials?.callScriptGujarati?.trim());
   const activeScriptTab = scriptLang === 'gujarati' || !hasSavedEnglish ? scriptLang : 'english';
   const displayCallScript = activeScriptTab === 'gujarati' ? gujaratiScript : englishScript;
+  const parsedScriptSections = useMemo(() => formatCallScriptSections(displayCallScript), [displayCallScript]);
+  const formattedSheetWhatsApp = useMemo(
+    () => (lead?.socials?.whatsappMessage ? formatWhatsAppPointWise(lead.socials.whatsappMessage) : ''),
+    [lead?.socials?.whatsappMessage]
+  );
   const displayIgFollowers = lead?.socials?.instagramFollowers && !/unverified|ig blocked|ig link/i.test(lead.socials.instagramFollowers)
     ? lead.socials.instagramFollowers.trim()
     : '';
@@ -881,21 +886,21 @@ function LeadDetail() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => handleSendCustomWhatsApp(lead.socials.whatsappMessage)}
+                        onClick={() => handleSendCustomWhatsApp(formattedSheetWhatsApp)}
                         className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-2 py-0.5 rounded transition-colors"
                       >
                         <FaWhatsapp size={11} /> Send Now
                       </button>
                       <button
                         type="button"
-                        onClick={() => navigator.clipboard.writeText(lead.socials.whatsappMessage)}
+                        onClick={() => navigator.clipboard.writeText(formattedSheetWhatsApp)}
                         className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-white border border-emerald-200 px-2 py-0.5 rounded transition-colors"
                       >
                         Copy
                       </button>
                     </div>
                   </div>
-                  <p className="whitespace-pre-wrap">{lead.socials.whatsappMessage}</p>
+                  <p className="whitespace-pre-wrap">{formattedSheetWhatsApp}</p>
                 </div>
               )}
               
@@ -1211,15 +1216,31 @@ function LeadDetail() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => navigator.clipboard.writeText(displayCallScript)}
+                      onClick={() => navigator.clipboard.writeText(formatCallScriptPointWiseText(displayCallScript))}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 rounded-lg transition-colors"
                     >
                       <Copy size={11} /> Copy Script
                     </button>
                   </div>
-                  <p className="text-xs sm:text-[13px] text-slate-100 whitespace-pre-wrap leading-relaxed">
-                    {displayCallScript}
-                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {parsedScriptSections.map((sec) => (
+                      <div key={sec.step} className="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 flex flex-col gap-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                            activeScriptTab === 'gujarati' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                          }`}>
+                            {sec.step}
+                          </span>
+                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                            {sec.title}
+                          </span>
+                        </div>
+                        <p className="text-xs sm:text-[13px] text-slate-100 whitespace-pre-wrap leading-relaxed">
+                          {sec.body}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -1269,19 +1290,19 @@ function LeadDetail() {
                   <div className="bg-black/40 border border-indigo-500/30 rounded-xl p-4 h-full flex flex-col justify-between gap-3">
                     <div>
                       <h4 className="text-[10px] uppercase tracking-widest text-green-400 font-bold mb-3 flex items-center gap-1.5"><MessageSquare size={12}/> AI WhatsApp Draft</h4>
-                      <p className="text-sm text-indigo-100 font-mono whitespace-pre-wrap leading-relaxed">{aiInsight.draftMessage}</p>
+                      <p className="text-sm text-indigo-100 font-mono whitespace-pre-wrap leading-relaxed">{formatWhatsAppPointWise(aiInsight.draftMessage)}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
                       <button 
                         type="button"
-                        onClick={() => handleSendCustomWhatsApp(aiInsight.draftMessage)}
+                        onClick={() => handleSendCustomWhatsApp(formatWhatsAppPointWise(aiInsight.draftMessage))}
                         className="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-2 rounded-lg text-white font-semibold transition-all"
                       >
                         <FaWhatsapp size={14} /> Send Draft on WhatsApp
                       </button>
                       <button 
                         type="button"
-                        onClick={() => navigator.clipboard.writeText(aiInsight.draftMessage)}
+                        onClick={() => navigator.clipboard.writeText(formatWhatsAppPointWise(aiInsight.draftMessage))}
                         className="text-xs bg-white/10 hover:bg-white/20 border border-white/10 px-3 py-2 rounded-lg text-white transition-all flex items-center gap-1.5"
                       >
                         <Copy size={12} /> Copy

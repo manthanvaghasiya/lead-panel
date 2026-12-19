@@ -765,7 +765,7 @@ Analyze this lead deeply and output ONE JSON object with keys:
 {
   "summary": "2-3 crisp sentences analyzing the lead opportunity, social proof, and pain point",
   "nextAction": "Clear, specific next step (e.g. Call owner directly, send demo links, follow up in 2 days)",
-  "draftMessage": "Ready-to-send WhatsApp outreach message in friendly business English/Hinglish (personalize with Owner/Business name, reviews/IG proof, pitch angle, and include 1-2 matching URLs from below + ${portfolioMatch.agencyUrl})"
+  "draftMessage": "Ready-to-send point-wise WhatsApp message (NOT a single dense paragraph): line 1 short greeting + proof, blank line, 2 crisp bullet points starting with '• ', blank line, 1-2 matching URLs on separate bullet lines + ${portfolioMatch.agencyUrl}, blank line, short closing question + '— Manthan, Webiox'"
 }
 
 Lead Profile:
@@ -858,7 +858,7 @@ ${linksText}
 
 Return ONE JSON object:
 {
-  "replyMessage": "Short, natural WhatsApp reply ready to send (include 1-2 relevant URLs if helpful)",
+  "replyMessage": "Short, natural point-wise WhatsApp reply ready to send with clean line breaks/bullets (NEVER one dense paragraph; include 1-2 relevant URLs on separate lines if helpful)",
   "suggestedStatus": "One of 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost'",
   "suggestedType": "One of 'Hot', 'Warm', 'Cold', 'Won', 'Lost'",
   "suggestedFollowupDays": 2
@@ -929,8 +929,8 @@ Return ONE valid JSON object with these exact 4 keys:
 {
   "leadFacts": "3-4 crisp bullet facts about this business to catch their attention on the call (reviews, rating, IG/YT presence, website gap, local strength).",
   "whatToBuild": "Specific Webiox deliverable we can build for this business (features + how it solves their manual DM/call bottleneck + 1-2 matching URLs).",
-  "callScriptEnglish": "Full word-for-word English VIP business script structured as [VIP OPEN], [AUTHORITY HOOK], [ROI GAP], [TECH ASSET], [PROOF], [LOW-FRICTION CLOSE].",
-  "callScriptGujarati": "Full word-for-word Gujarati (in clean Roman Gujarati like 'Namaste ... kem cho?') businessman script structured as [TRUST OPEN], [LOCAL HOOK], [DHANDHO PROBLEM], [SEEDHU SOLUTION], [LOCAL PROOF], [EASY CLOSE]."
+  "callScriptEnglish": "Point-wise English VIP business script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
+  "callScriptGujarati": "Point-wise Gujarati (in clean Roman Gujarati like 'Namaste ... kem cho?') businessman script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n..."
 }
 
 Rules:
