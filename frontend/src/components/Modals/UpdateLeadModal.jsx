@@ -391,16 +391,21 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
 
               <div>
                 <label className="block text-xs uppercase tracking-wider text-slate-500 font-semibold mb-1">Source / Ask For</label>
-                <select 
-                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white focus:border-slate-800 focus:outline-none" 
-                  value={formData.source} 
+                <input
+                  type="text"
+                  list="ask-for-options-edit"
+                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white focus:border-slate-800 focus:outline-none"
+                  value={formData.source}
                   onChange={e => setFormData({...formData, source: e.target.value})}
-                >
-                  <option value="Website">Website</option>
-                  <option value="CRM">CRM</option>
-                  <option value="Website+CRM">Website+CRM</option>
-                  <option value="Other">Other</option>
-                </select>
+                  placeholder="e.g. Website, Booking Portal, CRM..."
+                />
+                <datalist id="ask-for-options-edit">
+                  <option value="Website" />
+                  <option value="CRM" />
+                  <option value="Website+CRM" />
+                  <option value="Booking Website" />
+                  <option value="E-Commerce Catalog" />
+                </datalist>
               </div>
             </div>
 

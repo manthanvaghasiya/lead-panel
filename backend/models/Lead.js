@@ -34,7 +34,7 @@ const leadSchema = new mongoose.Schema({
   address: { type: String, trim: true, maxlength: 300 },
   mapsUrl: { type: String, trim: true, maxlength: 500 },
   website: { type: String, trim: true, maxlength: 300 },
-  source: { type: String, default: 'Website', maxlength: 60 },
+  source: { type: String, default: 'Website', maxlength: 150 },
   leadOrigin: { type: String, trim: true, default: '', maxlength: 100 },
   department: { type: String, default: 'tech', index: true },
   isOldData: { type: Boolean, default: false, index: true },

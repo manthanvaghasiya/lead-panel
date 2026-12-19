@@ -218,7 +218,7 @@ function buildBulkLeadDocument(lead, reqUser) {
     ownerName: trimOptional(lead.ownerName, 100),
     mobile: cleanMobile,
     mobileBlindIndex: blindIndex,
-    source: trimOptional(lead.source, 60) || 'Website',
+    source: trimOptional(lead.source, 150) || 'Website',
     leadOrigin: trimOptional(lead.leadOrigin, 100),
     department,
     isOldData,

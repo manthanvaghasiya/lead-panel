@@ -18,7 +18,10 @@ export const IMPORT_DB_FIELDS = [
   { key: 'reviews', label: 'Total Reviews', icon: '💬' },
   { key: 'instagram', label: 'Instagram URL', icon: '📸' },
   { key: 'instagramFollowers', label: 'IG Followers', icon: '👥' },
+  { key: 'facebook', label: 'Facebook URL', icon: '📘' },
+  { key: 'youtube', label: 'YouTube URL', icon: '📺' },
   { key: 'youtubeSubscribers', label: 'YouTube Subs', icon: '▶️' },
+  { key: 'linkedin', label: 'LinkedIn URL', icon: '💼' },
   { key: 'summary', label: 'Pitch Angle / Summary', icon: '📝' },
   { key: 'whatsappMessage', label: 'WhatsApp Message / URL', icon: '💚' },
   { key: 'leadFacts', label: 'Lead Facts / Hook', icon: '📌' },
@@ -70,7 +73,10 @@ const HEADER_RULES = {
   reviews: ['total reviews', 'review_count', 'reviews', 'review count'],
   instagram: ['instagram url', 'instagram', 'ig url', 'ig link'],
   instagramFollowers: ['ig followers', 'instagram followers', 'instagram follower', 'ig follower', 'followers'],
+  facebook: ['facebook url', 'facebook', 'fb url', 'fb link'],
+  youtube: ['youtube url', 'youtube link', 'yt url', 'youtube channel', 'youtube'],
   youtubeSubscribers: ['youtube subs', 'yt subs', 'youtube subscribers'],
+  linkedin: ['linkedin url', 'linkedin', 'linkedin link'],
   summary: ['cold-call / pitch angle', 'pitch angle', 'summary', 'pitch', 'notes', 'description', 'descriptions'],
   whatsappMessage: [
     'first whatsapp message',
@@ -269,6 +275,7 @@ export function autoMapHeaders(fileHeaders = []) {
 
       if (field.key === 'status' && hLower.includes('website')) return false;
       if (field.key === 'instagram' && hLower.includes('follower')) return false;
+      if (field.key === 'youtube' && hLower.includes('sub')) return false;
       if (field.key === 'mapsUrl' && (hLower.includes('instagram') || hLower.includes('whatsapp'))) return false;
 
       return aliases.some((alias) => hLower.includes(alias));
@@ -565,7 +572,10 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
       reviews,
       instagram,
       instagramFollowers,
+      facebook: getVal('facebook'),
+      youtube: getVal('youtube'),
       youtubeSubscribers,
+      linkedin: getVal('linkedin'),
       summary,
       whatsappMessage,
       leadFacts: getVal('leadFacts'),

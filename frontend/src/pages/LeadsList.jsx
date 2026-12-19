@@ -1619,12 +1619,21 @@ function AddLeadModal({ onClose, onSuccess }) {
             </div>
             <div>
               <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Ask For</label>
-              <select className="input-field" value={formData.source} onChange={e => setFormData({...formData, source: e.target.value})}>
-                <option value="Website">Website</option>
-                <option value="CRM">CRM</option>
-                <option value="Website+CRM">Website+CRM</option>
-                <option value="Other">Other</option>
-              </select>
+              <input
+                type="text"
+                list="ask-for-options-add"
+                className="input-field"
+                value={formData.source}
+                onChange={e => setFormData({...formData, source: e.target.value})}
+                placeholder="e.g. Website, Booking Portal, CRM..."
+              />
+              <datalist id="ask-for-options-add">
+                <option value="Website" />
+                <option value="CRM" />
+                <option value="Website+CRM" />
+                <option value="Booking Website" />
+                <option value="E-Commerce Catalog" />
+              </datalist>
             </div>
           </div>
 
