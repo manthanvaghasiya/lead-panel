@@ -73,7 +73,7 @@ const getLeadSocialSnapshot = (lead) => {
 };
 
 const prefetchLeadDetail = () => {
-  import('./LeadDetail').catch(() => {});
+  import('./LeadDetail').catch(() => { });
 };
 
 export const getLeadId = (lead) => {
@@ -387,12 +387,12 @@ function LeadsList() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        
-        <button 
+
+        <button
           onClick={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg border transition-all duration-200 shadow-sm whitespace-nowrap
-            ${isFilterPanelOpen || activeFilterCount > 0 
-              ? 'bg-cyan-50 border-cyan-300 text-cyan-700 hover:bg-cyan-100' 
+            ${isFilterPanelOpen || activeFilterCount > 0
+              ? 'bg-cyan-50 border-cyan-300 text-cyan-700 hover:bg-cyan-100'
               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}
         >
           <Filter size={14} />
@@ -404,7 +404,7 @@ function LeadsList() {
           )}
         </button>
 
-        <button 
+        <button
           onClick={() => setIsAddModalOpen(true)}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white text-sm font-semibold rounded-lg shadow-sm hover:bg-slate-800 transition-colors whitespace-nowrap"
         >
@@ -414,7 +414,7 @@ function LeadsList() {
       </div>
 
       {/* Expandable Filter Panel */}
-      <div 
+      <div
         className={`transition-all duration-300 ease-in-out bg-white rounded-xl shadow-sm border border-slate-200 mb-4 overflow-hidden
           ${isFilterPanelOpen ? 'max-h-[500px] p-3 opacity-100 visible' : 'max-h-0 p-0 opacity-0 invisible border-none'}`}
       >
@@ -424,7 +424,7 @@ function LeadsList() {
             Filters
           </h4>
           {activeFilterCount > 0 && (
-            <button 
+            <button
               onClick={() => setFilters({ status: '', type: '', businessType: '', city: '', source: '', leadOrigin: '', hasLogs: '', hasFollowup: '', department: '', era: '', whatsappSent: '' })}
               className="text-xs font-bold text-rose-500 bg-rose-50 px-2.5 py-1 rounded-md hover:bg-rose-100 transition-colors"
             >
@@ -434,7 +434,7 @@ function LeadsList() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-          <select 
+          <select
             className="w-full text-xs font-bold bg-amber-50/70 border border-amber-200 text-amber-900 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
             value={filters.era}
             onChange={(e) => setFilters({ ...filters, era: e.target.value })}
@@ -444,7 +444,7 @@ function LeadsList() {
             <option value="old">📦 Old Data</option>
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-bold bg-indigo-50/70 border border-indigo-200 text-indigo-900 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             value={filters.department}
             onChange={(e) => setFilters({ ...filters, department: e.target.value })}
@@ -455,7 +455,7 @@ function LeadsList() {
             <option value="google">📍 Google Dept</option>
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.status}
             onChange={(e) => setFilters({ ...filters, status: e.target.value })}
@@ -463,8 +463,8 @@ function LeadsList() {
             <option value="">{user?.role === 'oldata' ? 'Status: All (Show Everything)' : 'Status: All (Active Leads)'}</option>
             {uniqueStatuses.map(status => <option key={status} value={status}>{status}</option>)}
           </select>
-          
-          <select 
+
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.type}
             onChange={(e) => setFilters({ ...filters, type: e.target.value })}
@@ -473,7 +473,7 @@ function LeadsList() {
             {uniqueTypes.map(type => <option key={type} value={type}>{type}</option>)}
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.businessType}
             onChange={(e) => setFilters({ ...filters, businessType: e.target.value })}
@@ -482,7 +482,7 @@ function LeadsList() {
             {uniqueBusinessTypes.map(bType => <option key={bType} value={bType}>{bType}</option>)}
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.city}
             onChange={(e) => setFilters({ ...filters, city: e.target.value })}
@@ -491,7 +491,7 @@ function LeadsList() {
             {uniqueCities.map(city => <option key={city} value={city}>{city}</option>)}
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.source}
             onChange={(e) => setFilters({ ...filters, source: e.target.value })}
@@ -500,7 +500,7 @@ function LeadsList() {
             {uniqueSources.map(src => <option key={src} value={src}>{src}</option>)}
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.leadOrigin}
             onChange={(e) => setFilters({ ...filters, leadOrigin: e.target.value })}
@@ -509,7 +509,7 @@ function LeadsList() {
             {uniqueLeadOrigins.map(org => <option key={org} value={org}>{org}</option>)}
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.hasLogs}
             onChange={(e) => setFilters({ ...filters, hasLogs: e.target.value })}
@@ -519,7 +519,7 @@ function LeadsList() {
             <option value="no">Without Logs</option>
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-700"
             value={filters.hasFollowup}
             onChange={(e) => setFilters({ ...filters, hasFollowup: e.target.value })}
@@ -529,7 +529,7 @@ function LeadsList() {
             <option value="no">Not Scheduled</option>
           </select>
 
-          <select 
+          <select
             className="w-full text-xs font-semibold bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-emerald-900"
             value={filters.whatsappSent}
             onChange={(e) => setFilters({ ...filters, whatsappSent: e.target.value })}
@@ -557,16 +557,14 @@ function LeadsList() {
             key={tab.key}
             type="button"
             onClick={() => setQuickTab(tab.key)}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
-              quickTab === tab.key
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${quickTab === tab.key
                 ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
-            }`}
+              }`}
           >
             <span>{tab.label}</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-              quickTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-            }`}>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${quickTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+              }`}>
               {tab.count}
             </span>
           </button>
@@ -650,345 +648,342 @@ function LeadsList() {
                                 </span>
                               ) : null}
                               {showDept && (
-                                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
-                                  lead.department === 'marketing'
+                                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${lead.department === 'marketing'
                                     ? 'bg-purple-50 text-purple-700 border-purple-200'
                                     : lead.department === 'google'
-                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                    : 'bg-blue-50 text-blue-700 border-blue-200'
-                                }`}>
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : 'bg-blue-50 text-blue-700 border-blue-200'
+                                  }`}>
                                   {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
                                 </span>
                               )}
                             </div>
-                          {ownerName && (
-                            <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
-                              <User size={11} className="text-slate-400 shrink-0" />
-                              <span className="truncate">{ownerName}</span>
+                            {ownerName && (
+                              <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                <User size={11} className="text-slate-400 shrink-0" />
+                                <span className="truncate">{ownerName}</span>
+                              </span>
+                            )}
+                            <span className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                              {lead.source}
+                              {lead.leadOrigin && (
+                                <>
+                                  <span className="mx-1 text-slate-300">•</span>
+                                  <span className="text-indigo-600 font-medium truncate">{lead.leadOrigin}</span>
+                                </>
+                              )}
+                              {lead.followupDate && (
+                                <>
+                                  <span className="mx-1 text-slate-300">•</span>
+                                  <span className="text-orange-500 flex items-center gap-1 font-medium">
+                                    <Calendar size={10} className="mb-0.5" />
+                                    {new Date(lead.followupDate).toLocaleDateString()}
+                                  </span>
+                                </>
+                              )}
                             </span>
-                          )}
-                          <span className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
-                            {lead.source}
-                            {lead.leadOrigin && (
-                              <>
-                                <span className="mx-1 text-slate-300">•</span>
-                                <span className="text-indigo-600 font-medium truncate">{lead.leadOrigin}</span>
-                              </>
-                            )}
-                            {lead.followupDate && (
-                              <>
-                                <span className="mx-1 text-slate-300">•</span>
-                                <span className="text-orange-500 flex items-center gap-1 font-medium">
-                                  <Calendar size={10} className="mb-0.5" />
-                                  {new Date(lead.followupDate).toLocaleDateString()}
-                                </span>
-                              </>
-                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* 2. Contact Info */}
+                      <td className="px-3 py-3">
+                        <div className="flex flex-col">
+                          <span className="font-medium text-slate-700">
+                            {lead.mobile?.length > 10 ? lead.mobile.match(/.{1,10}/g).join(', ') : lead.mobile}
+                          </span>
+                          <span className="text-xs text-slate-500 truncate max-w-[150px] flex items-center gap-1 mt-0.5">
+                            {lead.city || 'No City'}
                           </span>
                         </div>
-                      </div>
-                    </td>
-                    
-                    {/* 2. Contact Info */}
-                    <td className="px-3 py-3">
-                      <div className="flex flex-col">
-                        <span className="font-medium text-slate-700">
-                          {lead.mobile?.length > 10 ? lead.mobile.match(/.{1,10}/g).join(', ') : lead.mobile}
-                        </span>
-                        <span className="text-xs text-slate-500 truncate max-w-[150px] flex items-center gap-1 mt-0.5">
-                          {lead.city || 'No City'}
-                        </span>
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* 3. Rating, IG Followers & Direct Social Links */}
-                    <td className="px-3 py-3">
-                      <div className="flex flex-col items-start gap-1.5 min-w-0">
-                        {(rating || reviews) && (
-                          mapsUrl ? (
-                            <a
-                              href={mapsUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              title="Open Google Maps Listing"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors max-w-full"
-                            >
-                              <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
-                              <span>{rating || '-'}</span>
-                              {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
-                            </a>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 max-w-full">
-                              <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
-                              <span>{rating || '-'}</span>
-                              {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
-                            </span>
-                          )
-                        )}
-
-                        {instagramFollowers && (
-                          instagramUrl ? (
-                            <a
-                              href={instagramUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              title={`Open Instagram (${instagramFollowers})`}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors max-w-full truncate"
-                            >
-                              <FaInstagram size={12} className="shrink-0 text-fuchsia-600" />
-                              <span className="truncate">{instagramFollowers}</span>
-                            </a>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 max-w-full truncate">
-                              <FaInstagram size={12} className="shrink-0 text-fuchsia-600" />
-                              <span className="truncate">{instagramFollowers}</span>
-                            </span>
-                          )
-                        )}
-
-                        {((instagramUrl && !instagramFollowers) || facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl) && (
-                          <div className="flex items-center flex-wrap gap-1">
-                            {instagramUrl && !instagramFollowers && (
-                              <a
-                                href={instagramUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                title={`Open Instagram (${instagramUrl})`}
-                                className="inline-flex items-center p-1 rounded bg-fuchsia-50 text-fuchsia-600 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors"
-                              >
-                                <FaInstagram size={12} />
-                              </a>
-                            )}
-                            {facebookUrl && (
-                              <a
-                                href={facebookUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                title={facebookFollowers ? `Facebook (${facebookFollowers})` : facebookUrl}
-                                className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition-colors text-[10px] font-bold"
-                              >
-                                <FaFacebook size={12} />
-                                {facebookFollowers && <span>{facebookFollowers}</span>}
-                              </a>
-                            )}
-                            {(youtubeUrl || youtubeSubscribers) && (
-                              youtubeUrl ? (
-                                <a
-                                  href={youtubeUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  title={youtubeSubscribers ? `YouTube (${youtubeSubscribers})` : youtubeUrl}
-                                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors text-[10px] font-bold"
-                                >
-                                  <FaYoutube size={12} />
-                                  {youtubeSubscribers && <span>{youtubeSubscribers}</span>}
-                                </a>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-red-50 text-red-600 border border-red-200 text-[10px] font-bold">
-                                  <FaYoutube size={12} />
-                                  <span>{youtubeSubscribers}</span>
-                                </span>
-                              )
-                            )}
-                            {linkedinUrl && (
-                              <a
-                                href={linkedinUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                title={linkedinUrl}
-                                className="inline-flex items-center p-1 rounded bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition-colors"
-                              >
-                                <FaLinkedin size={12} />
-                              </a>
-                            )}
-                            {mapsUrl && (
+                      {/* 3. Rating, IG Followers & Direct Social Links */}
+                      <td className="px-3 py-3">
+                        <div className="flex flex-col items-start gap-1.5 min-w-0">
+                          {(rating || reviews) && (
+                            mapsUrl ? (
                               <a
                                 href={mapsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title="Open Google Maps"
-                                className="inline-flex items-center p-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                title="Open Google Maps Listing"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors max-w-full"
                               >
-                                <MapPin size={12} />
+                                <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
+                                <span>{rating || '-'}</span>
+                                {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
                               </a>
-                            )}
-                            {websiteUrl && (
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 max-w-full">
+                                <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
+                                <span>{rating || '-'}</span>
+                                {reviews && <span className="text-amber-600 font-semibold">({reviews})</span>}
+                              </span>
+                            )
+                          )}
+
+                          {instagramFollowers && (
+                            instagramUrl ? (
                               <a
-                                href={websiteUrl}
+                                href={instagramUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title={websiteUrl}
-                                className="inline-flex items-center p-1 rounded bg-cyan-50 text-cyan-700 border border-cyan-200 hover:bg-cyan-100 transition-colors"
+                                title={`Open Instagram (${instagramFollowers})`}
+                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors max-w-full truncate"
                               >
-                                <Globe size={12} />
+                                <FaInstagram size={12} className="shrink-0 text-fuchsia-600" />
+                                <span className="truncate">{instagramFollowers}</span>
                               </a>
-                            )}
-                          </div>
-                        )}
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 max-w-full truncate">
+                                <FaInstagram size={12} className="shrink-0 text-fuchsia-600" />
+                                <span className="truncate">{instagramFollowers}</span>
+                              </span>
+                            )
+                          )}
 
-                        {!hasAnySocialOrWeb && (
-                          <span className="text-xs text-slate-300 font-medium">—</span>
-                        )}
-                      </div>
-                    </td>
+                          {((instagramUrl && !instagramFollowers) || facebookUrl || youtubeUrl || youtubeSubscribers || linkedinUrl || mapsUrl || websiteUrl) && (
+                            <div className="flex items-center flex-wrap gap-1">
+                              {instagramUrl && !instagramFollowers && (
+                                <a
+                                  href={instagramUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title={`Open Instagram (${instagramUrl})`}
+                                  className="inline-flex items-center p-1 rounded bg-fuchsia-50 text-fuchsia-600 border border-fuchsia-200 hover:bg-fuchsia-100 transition-colors"
+                                >
+                                  <FaInstagram size={12} />
+                                </a>
+                              )}
+                              {facebookUrl && (
+                                <a
+                                  href={facebookUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title={facebookFollowers ? `Facebook (${facebookFollowers})` : facebookUrl}
+                                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 transition-colors text-[10px] font-bold"
+                                >
+                                  <FaFacebook size={12} />
+                                  {facebookFollowers && <span>{facebookFollowers}</span>}
+                                </a>
+                              )}
+                              {(youtubeUrl || youtubeSubscribers) && (
+                                youtubeUrl ? (
+                                  <a
+                                    href={youtubeUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={youtubeSubscribers ? `YouTube (${youtubeSubscribers})` : youtubeUrl}
+                                    className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors text-[10px] font-bold"
+                                  >
+                                    <FaYoutube size={12} />
+                                    {youtubeSubscribers && <span>{youtubeSubscribers}</span>}
+                                  </a>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-red-50 text-red-600 border border-red-200 text-[10px] font-bold">
+                                    <FaYoutube size={12} />
+                                    <span>{youtubeSubscribers}</span>
+                                  </span>
+                                )
+                              )}
+                              {linkedinUrl && (
+                                <a
+                                  href={linkedinUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title={linkedinUrl}
+                                  className="inline-flex items-center p-1 rounded bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition-colors"
+                                >
+                                  <FaLinkedin size={12} />
+                                </a>
+                              )}
+                              {mapsUrl && (
+                                <a
+                                  href={mapsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title="Open Google Maps"
+                                  className="inline-flex items-center p-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                >
+                                  <MapPin size={12} />
+                                </a>
+                              )}
+                              {websiteUrl && (
+                                <a
+                                  href={websiteUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title={websiteUrl}
+                                  className="inline-flex items-center p-1 rounded bg-cyan-50 text-cyan-700 border border-cyan-200 hover:bg-cyan-100 transition-colors"
+                                >
+                                  <Globe size={12} />
+                                </a>
+                              )}
+                            </div>
+                          )}
 
-                    {/* 4. Type (1-Click Inline Dropdown) */}
-                    <td className="px-2 py-3">
-                      <select
-                        value={lead.type || 'Cold'}
-                        onChange={(e) => handleInlinePatch(leadId, { type: e.target.value })}
-                        className={`px-2 py-1 rounded-md text-xs font-bold border cursor-pointer outline-none transition-colors ${
-                          lead.type?.toLowerCase() === 'hot'
-                            ? 'bg-red-50 text-red-600 border-red-200'
-                            : lead.type?.toLowerCase() === 'warm'
-                            ? 'bg-orange-50 text-orange-600 border-orange-200'
-                            : lead.type?.toLowerCase() === 'won'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : lead.type?.toLowerCase() === 'lost'
-                            ? 'bg-slate-100 text-slate-600 border-slate-200'
-                            : 'bg-blue-50 text-blue-600 border-blue-200'
-                        }`}
-                      >
-                        <option value="Hot">Hot</option>
-                        <option value="Warm">Warm</option>
-                        <option value="Cold">Cold</option>
-                        <option value="Won">Won</option>
-                        <option value="Lost">Lost</option>
-                      </select>
-                    </td>
+                          {!hasAnySocialOrWeb && (
+                            <span className="text-xs text-slate-300 font-medium">—</span>
+                          )}
+                        </div>
+                      </td>
 
-                    {/* 5. Status (1-Click Inline Dropdown) */}
-                    <td className="px-2 py-3 whitespace-nowrap">
-                      <select
-                        value={lead.status || 'Pending'}
-                        onChange={(e) => handleInlinePatch(leadId, { status: e.target.value })}
-                        className={`w-full max-w-[148px] px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer outline-none transition-colors ${
-                          lead.status?.toLowerCase() === 'won'
-                            ? 'bg-green-50 text-green-700 border-green-200'
-                            : lead.status?.toLowerCase().includes('lost')
-                            ? 'bg-slate-100 text-slate-600 border-slate-200'
-                            : lead.status?.toLowerCase() === 'new'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-cyan-50 text-cyan-700 border-cyan-200'
-                        }`}
-                      >
-                        <option value="New">New</option>
-                        <option value="Pending">Pending</option>
-                        <option value="In Process">In Process</option>
-                        <option value="Send Detail">Send Detail</option>
-                        <option value="Follow-up Letter">Follow-up Letter</option>
-                        <option value="Contacted">Contacted</option>
-                        <option value="Won">Won</option>
-                        <option value="Lost">Lost</option>
-                        <option value="Permanently Lost">Permanently Lost</option>
-                      </select>
-                    </td>
+                      {/* 4. Type (1-Click Inline Dropdown) */}
+                      <td className="px-2 py-3">
+                        <select
+                          value={lead.type || 'Cold'}
+                          onChange={(e) => handleInlinePatch(leadId, { type: e.target.value })}
+                          className={`px-2 py-1 rounded-md text-xs font-bold border cursor-pointer outline-none transition-colors ${lead.type?.toLowerCase() === 'hot'
+                              ? 'bg-red-50 text-red-600 border-red-200'
+                              : lead.type?.toLowerCase() === 'warm'
+                                ? 'bg-orange-50 text-orange-600 border-orange-200'
+                                : lead.type?.toLowerCase() === 'won'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : lead.type?.toLowerCase() === 'lost'
+                                    ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                    : 'bg-blue-50 text-blue-600 border-blue-200'
+                            }`}
+                        >
+                          <option value="Hot">Hot</option>
+                          <option value="Warm">Warm</option>
+                          <option value="Cold">Cold</option>
+                          <option value="Won">Won</option>
+                          <option value="Lost">Lost</option>
+                        </select>
+                      </td>
 
-                    {/* 6. Latest Activity */}
-                    <td className="px-3 py-3">
-                      <div className="flex flex-col items-start gap-1 max-w-full">
-                        <span className="text-xs text-slate-500 line-clamp-2 leading-relaxed break-words max-w-full">
-                          {lead.callLogs && lead.callLogs.length > 0 
-                            ? lead.callLogs[lead.callLogs.length - 1].note 
-                            : 'No recent notes.'}
-                        </span>
-                        <button 
-                          onClick={() => setViewLogsLead(lead)}
-                          className="text-[10px] uppercase tracking-wider font-semibold text-cyan-600 hover:text-cyan-700 mt-1 flex items-center gap-1 transition-colors whitespace-nowrap"
+                      {/* 5. Status (1-Click Inline Dropdown) */}
+                      <td className="px-2 py-3 whitespace-nowrap">
+                        <select
+                          value={lead.status || 'Pending'}
+                          onChange={(e) => handleInlinePatch(leadId, { status: e.target.value })}
+                          className={`w-full max-w-[148px] px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer outline-none transition-colors ${lead.status?.toLowerCase() === 'won'
+                              ? 'bg-green-50 text-green-700 border-green-200'
+                              : lead.status?.toLowerCase().includes('lost')
+                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                : lead.status?.toLowerCase() === 'new'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                            }`}
                         >
-                          <FileText size={12} className="shrink-0" />
-                          <span>View Logs ({lead.callLogs ? lead.callLogs.length : 0})</span>
-                        </button>
-                      </div>
-                    </td>
+                          <option value="New">New</option>
+                          <option value="Pending">Pending</option>
+                          <option value="In Process">In Process</option>
+                          <option value="Send Detail">Send Detail</option>
+                          <option value="Follow-up Letter">Follow-up Letter</option>
+                          <option value="Contacted">Contacted</option>
+                          <option value="Won">Won</option>
+                          <option value="Lost">Lost</option>
+                          <option value="Permanently Lost">Permanently Lost</option>
+                        </select>
+                      </td>
 
-                    {/* 7. Actions (Always Visible for 1-Click Speed) */}
-                    <td className="px-3 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1 flex-wrap">
-                        <button 
-                          onClick={(e) => {
-                            e.preventDefault();
-                            const query = encodeURIComponent(`${lead.name} ${lead.city || ''} ${lead.mobile || ''}`.trim());
-                            window.open(`https://www.google.com/search?q=${query}`, '_blank', 'noopener,noreferrer');
-                          }}
-                          className="p-1.5 bg-cyan-50 text-cyan-600 rounded-md hover:bg-cyan-100 transition-colors border border-cyan-200 shadow-sm"
-                          title="Google Search"
-                        >
-                          <Search size={13} />
-                        </button>
-                        <button 
-                          onClick={(e) => handleContactClick(e, lead, 'call')}
-                          className="p-1.5 bg-blue-50 text-blue-600 rounded-md hover:bg-blue-100 transition-colors border border-blue-200 shadow-sm"
-                          title="Call"
-                        >
-                          <FaPhoneAlt size={12} />
-                        </button>
-                        <button 
-                          onClick={(e) => handleContactClick(e, lead, 'whatsapp')}
-                          className="p-1.5 bg-green-50 text-green-600 rounded-md hover:bg-green-100 transition-colors border border-green-200 shadow-sm"
-                          title="WhatsApp"
-                        >
-                          <FaWhatsapp size={14} />
-                        </button>
-                        <WhatsAppSentTickButton
-                          compact
-                          sent={lead.whatsappSent}
-                          onToggle={() => {
-                            markLeadInteracted(leadId);
-                            markWhatsAppSent(lead, !lead.whatsappSent);
-                          }}
-                        />
-                        <button
-                          onClick={() => {
-                            markLeadInteracted(leadId);
-                            setScriptModalLead(lead);
-                          }}
-                          className="p-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-800 transition-colors shadow-sm"
-                          title="Show Full Call Script"
-                        >
-                          <ScrollText size={13} />
-                        </button>
-                        <button 
-                          onClick={() => {
-                            markLeadInteracted(leadId);
-                            setLogModalLead(lead);
-                          }}
-                          className="p-1.5 bg-indigo-50 text-indigo-600 rounded-md hover:bg-indigo-100 transition-colors border border-indigo-200 shadow-sm"
-                          title="Add Follow-up"
-                        >
-                          <MessageSquarePlus size={14} />
-                        </button>
-                        <Link 
-                          to={`/leads/${leadId}`}
-                          onClick={() => markLeadInteracted(leadId)}
-                          onMouseEnter={prefetchLeadDetail}
-                          onTouchStart={prefetchLeadDetail}
-                          className="p-1.5 bg-slate-50 text-slate-600 rounded-md hover:bg-slate-100 transition-colors border border-slate-200 shadow-sm"
-                          title="View Lead Details"
-                        >
-                          <Eye size={14} />
-                        </Link>
-                        <button 
-                          onClick={() => handleDeleteLead(lead._id)}
-                          className="p-1.5 bg-red-50 text-red-600 rounded-md hover:bg-red-100 transition-colors border border-red-200 shadow-sm opacity-75 hover:opacity-100"
-                          title="Delete Lead"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
+                      {/* 6. Latest Activity */}
+                      <td className="px-3 py-3">
+                        <div className="flex flex-col items-start gap-1 max-w-full">
+                          <span className="text-xs text-slate-500 line-clamp-2 leading-relaxed break-words max-w-full">
+                            {lead.callLogs && lead.callLogs.length > 0
+                              ? lead.callLogs[lead.callLogs.length - 1].note
+                              : 'No recent notes.'}
+                          </span>
+                          <button
+                            onClick={() => setViewLogsLead(lead)}
+                            className="text-[10px] uppercase tracking-wider font-semibold text-cyan-600 hover:text-cyan-700 mt-1 flex items-center gap-1 transition-colors whitespace-nowrap"
+                          >
+                            <FileText size={12} className="shrink-0" />
+                            <span>View Logs ({lead.callLogs ? lead.callLogs.length : 0})</span>
+                          </button>
+                        </div>
+                      </td>
+
+                      {/* 7. Actions (Always Visible for 1-Click Speed) */}
+                      <td className="px-3 py-3 text-right">
+                        <div className="flex items-center justify-end gap-1 flex-wrap">
+                          <button
+                            onClick={(e) => {
+                              e.preventDefault();
+                              const query = encodeURIComponent(`${lead.name} ${lead.city || ''} ${lead.mobile || ''}`.trim());
+                              window.open(`https://www.google.com/search?q=${query}`, '_blank', 'noopener,noreferrer');
+                            }}
+                            className="p-1.5 bg-cyan-50 text-cyan-600 rounded-md hover:bg-cyan-100 transition-colors border border-cyan-200 shadow-sm"
+                            title="Google Search"
+                          >
+                            <Search size={13} />
+                          </button>
+                          <button
+                            onClick={(e) => handleContactClick(e, lead, 'call')}
+                            className="p-1.5 bg-blue-50 text-blue-600 rounded-md hover:bg-blue-100 transition-colors border border-blue-200 shadow-sm"
+                            title="Call"
+                          >
+                            <FaPhoneAlt size={12} />
+                          </button>
+                          <button
+                            onClick={(e) => handleContactClick(e, lead, 'whatsapp')}
+                            className="p-1.5 bg-green-50 text-green-600 rounded-md hover:bg-green-100 transition-colors border border-green-200 shadow-sm"
+                            title="WhatsApp"
+                          >
+                            <FaWhatsapp size={14} />
+                          </button>
+                          <WhatsAppSentTickButton
+                            compact
+                            sent={lead.whatsappSent}
+                            onToggle={() => {
+                              markLeadInteracted(leadId);
+                              markWhatsAppSent(lead, !lead.whatsappSent);
+                            }}
+                          />
+                          <button
+                            onClick={() => {
+                              markLeadInteracted(leadId);
+                              setScriptModalLead(lead);
+                            }}
+                            className="p-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-800 transition-colors shadow-sm"
+                            title="Show Full Call Script"
+                          >
+                            <ScrollText size={13} />
+                          </button>
+                          <button
+                            onClick={() => {
+                              markLeadInteracted(leadId);
+                              setLogModalLead(lead);
+                            }}
+                            className="p-1.5 bg-indigo-50 text-indigo-600 rounded-md hover:bg-indigo-100 transition-colors border border-indigo-200 shadow-sm"
+                            title="Add Follow-up"
+                          >
+                            <MessageSquarePlus size={14} />
+                          </button>
+                          <Link
+                            to={`/leads/${leadId}`}
+                            onClick={() => markLeadInteracted(leadId)}
+                            onMouseEnter={prefetchLeadDetail}
+                            onTouchStart={prefetchLeadDetail}
+                            className="p-1.5 bg-slate-50 text-slate-600 rounded-md hover:bg-slate-100 transition-colors border border-slate-200 shadow-sm"
+                            title="View Lead Details"
+                          >
+                            <Eye size={14} />
+                          </Link>
+                          <button
+                            onClick={() => handleDeleteLead(lead._id)}
+                            className="p-1.5 bg-red-50 text-red-600 rounded-md hover:bg-red-100 transition-colors border border-red-200 shadow-sm opacity-75 hover:opacity-100"
+                            title="Delete Lead"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
           {filteredLeads.length > visibleCount && (
@@ -1077,13 +1072,12 @@ function LeadsList() {
                         </span>
                       ) : null}
                       {showDept && (
-                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
-                          lead.department === 'marketing'
+                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${lead.department === 'marketing'
                             ? 'bg-purple-50 text-purple-700 border-purple-200'
                             : lead.department === 'google'
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-blue-50 text-blue-700 border-blue-200'
-                        }`}>
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-blue-50 text-blue-700 border-blue-200'
+                          }`}>
                           {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
                         </span>
                       )}
@@ -1093,207 +1087,204 @@ function LeadsList() {
                         </span>
                       )}
                     </div>
-                  <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium text-slate-700">{lead.mobile}</span>
-                    <span className="text-slate-300">•</span>
-                    <span className="truncate">{lead.city || 'No City'}</span>
-                  </div>
-                  {hasMobileSocialOrWeb && (
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                      {(rating || reviews) && (
-                        mapsUrl ? (
-                          <a
-                            href={mapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
-                          >
-                            <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
-                            <span>{rating || '-'}</span>
-                            {reviews && <span className="text-amber-600">({reviews})</span>}
-                          </a>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                            <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
-                            <span>{rating || '-'}</span>
-                            {reviews && <span className="text-amber-600">({reviews})</span>}
-                          </span>
-                        )
-                      )}
-                      {(instagramFollowers || instagramUrl) && (
-                        instagramUrl ? (
-                          <a
-                            href={instagramUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            title={instagramFollowers ? `Open Instagram (${instagramFollowers})` : `Open Instagram (${instagramUrl})`}
-                            className={`inline-flex items-center rounded bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 ${
-                              instagramFollowers ? 'gap-1 px-1.5 py-0.5 text-[10px] font-bold' : 'p-1'
-                            }`}
-                          >
-                            <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
-                            {instagramFollowers ? <span>{instagramFollowers}</span> : null}
-                          </a>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
-                            <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
-                            <span>{instagramFollowers}</span>
-                          </span>
-                        )
-                      )}
-                      {facebookUrl && (
-                        <a href={facebookUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-blue-50 text-blue-600 border border-blue-200">
-                          <FaFacebook size={10} />
-                        </a>
-                      )}
-                      {(youtubeUrl || youtubeSubscribers) && (
-                        youtubeUrl ? (
-                          <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
-                            <FaYoutube size={10} className="shrink-0 text-red-600" />
-                            {youtubeSubscribers && <span>{youtubeSubscribers}</span>}
-                          </a>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
-                            <FaYoutube size={10} className="shrink-0 text-red-600" />
-                            <span>{youtubeSubscribers}</span>
-                          </span>
-                        )
-                      )}
-                      {linkedinUrl && (
-                        <a href={linkedinUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-sky-50 text-sky-700 border border-sky-200">
-                          <FaLinkedin size={10} />
-                        </a>
-                      )}
-                      {mapsUrl && (
-                        <a href={mapsUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <MapPin size={10} />
-                        </a>
-                      )}
-                      {websiteUrl && (
-                        <a href={websiteUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-cyan-50 text-cyan-700 border border-cyan-200">
-                          <Globe size={10} />
-                        </a>
-                      )}
+                    <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium text-slate-700">{lead.mobile}</span>
+                      <span className="text-slate-300">•</span>
+                      <span className="truncate">{lead.city || 'No City'}</span>
                     </div>
-                  )}
+                    {hasMobileSocialOrWeb && (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        {(rating || reviews) && (
+                          mapsUrl ? (
+                            <a
+                              href={mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                            >
+                              <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
+                              <span>{rating || '-'}</span>
+                              {reviews && <span className="text-amber-600">({reviews})</span>}
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <Star size={10} className="fill-amber-400 text-amber-500 shrink-0" />
+                              <span>{rating || '-'}</span>
+                              {reviews && <span className="text-amber-600">({reviews})</span>}
+                            </span>
+                          )
+                        )}
+                        {(instagramFollowers || instagramUrl) && (
+                          instagramUrl ? (
+                            <a
+                              href={instagramUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={instagramFollowers ? `Open Instagram (${instagramFollowers})` : `Open Instagram (${instagramUrl})`}
+                              className={`inline-flex items-center rounded bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 ${instagramFollowers ? 'gap-1 px-1.5 py-0.5 text-[10px] font-bold' : 'p-1'
+                                }`}
+                            >
+                              <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
+                              {instagramFollowers ? <span>{instagramFollowers}</span> : null}
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200">
+                              <FaInstagram size={10} className="shrink-0 text-fuchsia-600" />
+                              <span>{instagramFollowers}</span>
+                            </span>
+                          )
+                        )}
+                        {facebookUrl && (
+                          <a href={facebookUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-blue-50 text-blue-600 border border-blue-200">
+                            <FaFacebook size={10} />
+                          </a>
+                        )}
+                        {(youtubeUrl || youtubeSubscribers) && (
+                          youtubeUrl ? (
+                            <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                              <FaYoutube size={10} className="shrink-0 text-red-600" />
+                              {youtubeSubscribers && <span>{youtubeSubscribers}</span>}
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                              <FaYoutube size={10} className="shrink-0 text-red-600" />
+                              <span>{youtubeSubscribers}</span>
+                            </span>
+                          )
+                        )}
+                        {linkedinUrl && (
+                          <a href={linkedinUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                            <FaLinkedin size={10} />
+                          </a>
+                        )}
+                        {mapsUrl && (
+                          <a href={mapsUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <MapPin size={10} />
+                          </a>
+                        )}
+                        {websiteUrl && (
+                          <a href={websiteUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-1 rounded bg-cyan-50 text-cyan-700 border border-cyan-200">
+                            <Globe size={10} />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <select
+                      value={lead.status || 'Pending'}
+                      onChange={(e) => handleInlinePatch(leadId, { status: e.target.value })}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`px-2 py-1 rounded-full text-[11px] font-bold border outline-none max-w-[125px] ${lead.status?.toLowerCase() === 'won'
+                          ? 'bg-green-50 text-green-700 border-green-200'
+                          : lead.status?.toLowerCase().includes('lost')
+                            ? 'bg-slate-100 text-slate-600 border-slate-200'
+                            : lead.status?.toLowerCase() === 'new'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                        }`}
+                    >
+                      <option value="New">New</option>
+                      <option value="Pending">Pending</option>
+                      <option value="In Process">In Process</option>
+                      <option value="Send Detail">Send Detail</option>
+                      <option value="Follow-up Letter">Follow-up Letter</option>
+                      <option value="Contacted">Contacted</option>
+                      <option value="Won">Won</option>
+                      <option value="Lost">Lost</option>
+                      <option value="Permanently Lost">Permanently Lost</option>
+                    </select>
+                    <select
+                      value={lead.type || 'Cold'}
+                      onChange={(e) => handleInlinePatch(leadId, { type: e.target.value })}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`px-2 py-0.5 rounded text-[11px] font-bold border outline-none ${lead.type?.toLowerCase() === 'hot'
+                          ? 'bg-red-50 text-red-600 border-red-200'
+                          : lead.type?.toLowerCase() === 'warm'
+                            ? 'bg-orange-50 text-orange-600 border-orange-200'
+                            : lead.type?.toLowerCase() === 'won'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : lead.type?.toLowerCase() === 'lost'
+                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                : 'bg-blue-50 text-blue-600 border-blue-200'
+                        }`}
+                    >
+                      <option value="Hot">Hot</option>
+                      <option value="Warm">Warm</option>
+                      <option value="Cold">Cold</option>
+                      <option value="Won">Won</option>
+                      <option value="Lost">Lost</option>
+                    </select>
+                  </div>
                 </div>
-                <div className="flex flex-col items-end gap-1.5 shrink-0">
-                  <select
-                    value={lead.status || 'Pending'}
-                    onChange={(e) => handleInlinePatch(leadId, { status: e.target.value })}
-                    onClick={(e) => e.stopPropagation()}
-                    className={`px-2 py-1 rounded-full text-[11px] font-bold border outline-none max-w-[125px] ${
-                      lead.status?.toLowerCase() === 'won'
-                        ? 'bg-green-50 text-green-700 border-green-200'
-                        : lead.status?.toLowerCase().includes('lost')
-                        ? 'bg-slate-100 text-slate-600 border-slate-200'
-                        : lead.status?.toLowerCase() === 'new'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-cyan-50 text-cyan-700 border-cyan-200'
-                    }`}
-                  >
-                    <option value="New">New</option>
-                    <option value="Pending">Pending</option>
-                    <option value="In Process">In Process</option>
-                    <option value="Send Detail">Send Detail</option>
-                    <option value="Follow-up Letter">Follow-up Letter</option>
-                    <option value="Contacted">Contacted</option>
-                    <option value="Won">Won</option>
-                    <option value="Lost">Lost</option>
-                    <option value="Permanently Lost">Permanently Lost</option>
-                  </select>
-                  <select
-                    value={lead.type || 'Cold'}
-                    onChange={(e) => handleInlinePatch(leadId, { type: e.target.value })}
-                    onClick={(e) => e.stopPropagation()}
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold border outline-none ${
-                      lead.type?.toLowerCase() === 'hot'
-                        ? 'bg-red-50 text-red-600 border-red-200'
-                        : lead.type?.toLowerCase() === 'warm'
-                        ? 'bg-orange-50 text-orange-600 border-orange-200'
-                        : lead.type?.toLowerCase() === 'won'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : lead.type?.toLowerCase() === 'lost'
-                        ? 'bg-slate-100 text-slate-600 border-slate-200'
-                        : 'bg-blue-50 text-blue-600 border-blue-200'
-                    }`}
-                  >
-                    <option value="Hot">Hot</option>
-                    <option value="Warm">Warm</option>
-                    <option value="Cold">Cold</option>
-                    <option value="Won">Won</option>
-                    <option value="Lost">Lost</option>
-                  </select>
-                </div>
-              </div>
-              
-              <div className="text-xs text-slate-500 bg-slate-50/80 border border-slate-100 p-2.5 rounded-lg line-clamp-2 leading-relaxed">
-                {lead.callLogs && lead.callLogs.length > 0 
-                  ? lead.callLogs[lead.callLogs.length - 1].note 
-                  : <span className="italic text-slate-400">No notes recorded yet.</span>}
-              </div>
 
-              <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-slate-100 mt-1">
-                <button 
-                  onClick={() => setViewLogsLead(lead)} 
-                  className="text-xs uppercase tracking-wider font-bold text-cyan-600 flex items-center gap-1.5 py-1.5"
-                >
-                  <FileText size={14} />
-                  Logs ({lead.callLogs ? lead.callLogs.length : 0})
-                </button>
-                <div className="flex flex-wrap gap-1.5">
-                  <button onClick={(e) => {
-                    e.preventDefault();
-                    const query = encodeURIComponent(`${lead.name} ${lead.city || ''} ${lead.mobile || ''}`.trim());
-                    window.open(`https://www.google.com/search?q=${query}`, '_blank', 'noopener,noreferrer');
-                  }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-cyan-50 text-cyan-600 rounded-lg border border-cyan-200 shadow-sm" title="Google Search"><Search size={15} /></button>
-                  <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={14} /></button>
-                  <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
-                  <WhatsAppSentTickButton
-                    sent={lead.whatsappSent}
-                    onToggle={() => {
-                      markLeadInteracted(leadId);
-                      markWhatsAppSent(lead, !lead.whatsappSent);
-                    }}
-                    className="min-h-[38px]"
-                  />
-                  <button onClick={() => { markLeadInteracted(leadId); setScriptModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
-                  <button onClick={() => { markLeadInteracted(leadId); setLogModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Add Follow-up"><MessageSquarePlus size={16} /></button>
-                  <Link
-                    to={`/leads/${leadId}`}
-                    onClick={() => markLeadInteracted(leadId)}
-                    onMouseEnter={prefetchLeadDetail}
-                    onTouchStart={prefetchLeadDetail}
-                    className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm"
-                    title="View Lead Details"
+                <div className="text-xs text-slate-500 bg-slate-50/80 border border-slate-100 p-2.5 rounded-lg line-clamp-2 leading-relaxed">
+                  {lead.callLogs && lead.callLogs.length > 0
+                    ? lead.callLogs[lead.callLogs.length - 1].note
+                    : <span className="italic text-slate-400">No notes recorded yet.</span>}
+                </div>
+
+                <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-slate-100 mt-1">
+                  <button
+                    onClick={() => setViewLogsLead(lead)}
+                    className="text-xs uppercase tracking-wider font-bold text-cyan-600 flex items-center gap-1.5 py-1.5"
                   >
-                    <Eye size={16} />
-                  </Link>
-                  <button onClick={() => handleDeleteLead(lead._id)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={15} /></button>
+                    <FileText size={14} />
+                    Logs ({lead.callLogs ? lead.callLogs.length : 0})
+                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button onClick={(e) => {
+                      e.preventDefault();
+                      const query = encodeURIComponent(`${lead.name} ${lead.city || ''} ${lead.mobile || ''}`.trim());
+                      window.open(`https://www.google.com/search?q=${query}`, '_blank', 'noopener,noreferrer');
+                    }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-cyan-50 text-cyan-600 rounded-lg border border-cyan-200 shadow-sm" title="Google Search"><Search size={15} /></button>
+                    <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={14} /></button>
+                    <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
+                    <WhatsAppSentTickButton
+                      sent={lead.whatsappSent}
+                      onToggle={() => {
+                        markLeadInteracted(leadId);
+                        markWhatsAppSent(lead, !lead.whatsappSent);
+                      }}
+                      className="min-h-[38px]"
+                    />
+                    <button onClick={() => { markLeadInteracted(leadId); setScriptModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
+                    <button onClick={() => { markLeadInteracted(leadId); setLogModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Add Follow-up"><MessageSquarePlus size={16} /></button>
+                    <Link
+                      to={`/leads/${leadId}`}
+                      onClick={() => markLeadInteracted(leadId)}
+                      onMouseEnter={prefetchLeadDetail}
+                      onTouchStart={prefetchLeadDetail}
+                      className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm"
+                      title="View Lead Details"
+                    >
+                      <Eye size={16} />
+                    </Link>
+                    <button onClick={() => handleDeleteLead(lead._id)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={15} /></button>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })
-      )}
-      {filteredLeads.length > visibleCount && (
-        <div className="flex items-center justify-center gap-2 pt-2">
-          <button
-            onClick={() => setVisibleCount(c => c + 50)}
-            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg shadow-sm"
-          >
-            Load 50 More ({filteredLeads.length - visibleCount} left)
-          </button>
-        </div>
-      )}
+            );
+          })
+        )}
+        {filteredLeads.length > visibleCount && (
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <button
+              onClick={() => setVisibleCount(c => c + 50)}
+              className="px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg shadow-sm"
+            >
+              Load 50 More ({filteredLeads.length - visibleCount} left)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Add Lead Modal */}
       {isAddModalOpen && (
-        <AddLeadModal 
-          onClose={() => setIsAddModalOpen(false)} 
+        <AddLeadModal
+          onClose={() => setIsAddModalOpen(false)}
           onSuccess={(newLead) => {
             setIsAddModalOpen(false);
             if (newLead) {
@@ -1307,15 +1298,15 @@ function LeadsList() {
 
       {/* View Logs Modal */}
       {viewLogsLead && (
-        <ViewLogsModal 
-          lead={viewLogsLead} 
-          onClose={() => setViewLogsLead(null)} 
+        <ViewLogsModal
+          lead={viewLogsLead}
+          onClose={() => setViewLogsLead(null)}
         />
       )}
 
       {/* Add Call Log Modal */}
       {logModalLead && (
-        <AddCallLogModal 
+        <AddCallLogModal
           lead={logModalLead}
           onClose={() => setLogModalLead(null)}
           onSuccess={(updatedLead) => {
@@ -1331,7 +1322,7 @@ function LeadsList() {
 
       {/* Select Contact Modal */}
       {contactActionLead && (
-        <SelectContactModal 
+        <SelectContactModal
           lead={contactActionLead}
           actionType={contactActionType}
           onWhatsAppOpened={(targetLead) => {
@@ -1653,425 +1644,423 @@ function AddLeadModal({ onClose, onSuccess }) {
         </div>
         <div ref={modalBodyRef} className="p-5 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
           {step === 1 ? (
-          <>
-          
-          {/* AI Magic Fill Section */}
-          <div className="bg-purple-50 border border-purple-100 rounded-lg p-3">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs uppercase tracking-wider text-purple-700 font-bold flex items-center gap-1">
-                <Sparkles size={14}/> AI Magic Fill
-              </label>
+            <>
 
-              <div className="flex items-center gap-3">
-                {(magicText || imagePayload) && (
-                  <button
-                    type="button"
-                    onClick={() => { setMagicText(''); setImagePayload(null); setMagicFeedback(null); }}
-                    className="text-xs text-slate-500 hover:text-slate-700 font-medium"
-                  >
-                    Clear
-                  </button>
+              {/* AI Magic Fill Section */}
+              <div className="bg-purple-50 border border-purple-100 rounded-lg p-3">
+                <div className="flex justify-between items-center mb-2">
+                  <label className="text-xs uppercase tracking-wider text-purple-700 font-bold flex items-center gap-1">
+                    <Sparkles size={14} /> AI Magic Fill
+                  </label>
+
+                  <div className="flex items-center gap-3">
+                    {(magicText || imagePayload) && (
+                      <button
+                        type="button"
+                        onClick={() => { setMagicText(''); setImagePayload(null); setMagicFeedback(null); }}
+                        className="text-xs text-slate-500 hover:text-slate-700 font-medium"
+                      >
+                        Clear
+                      </button>
+                    )}
+
+                    {/* Image Upload Button */}
+                    <label className="cursor-pointer text-purple-600 hover:text-purple-800 transition-colors flex items-center gap-1 text-xs font-semibold">
+                      <ImagePlus size={16} />
+                      <span>Upload Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleImageChange}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Image Preview */}
+                {imagePayload?.preview && (
+                  <div className="relative inline-block mb-2">
+                    <img src={imagePayload.preview} alt="Preview" className="h-16 rounded border border-purple-500/30 object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setImagePayload(null)}
+                      className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 shadow-md"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
                 )}
 
-                {/* Image Upload Button */}
-                <label className="cursor-pointer text-purple-600 hover:text-purple-800 transition-colors flex items-center gap-1 text-xs font-semibold">
-                  <ImagePlus size={16} /> 
-                  <span>Upload Photo</span>
-                  <input 
-                    type="file" 
-                    accept="image/*" 
-                    className="hidden" 
-                    onChange={handleImageChange}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <textarea
+                    rows="2"
+                    className="input-field text-sm resize-none flex-1"
+                    placeholder="Paste business info, Google Maps text, WhatsApp message, or image (Ctrl+V)..."
+                    value={magicText}
+                    onChange={e => setMagicText(e.target.value)}
                   />
-                </label>
-              </div>
-            </div>
-
-            {/* Image Preview */}
-            {imagePayload?.preview && (
-              <div className="relative inline-block mb-2">
-                <img src={imagePayload.preview} alt="Preview" className="h-16 rounded border border-purple-500/30 object-cover" />
-                <button 
-                  type="button" 
-                  onClick={() => setImagePayload(null)}
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 shadow-md"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-2">
-              <textarea 
-                rows="2"
-                className="input-field text-sm resize-none flex-1"
-                placeholder="Paste business info, Google Maps text, WhatsApp message, or image (Ctrl+V)..."
-                value={magicText}
-                onChange={e => setMagicText(e.target.value)}
-              />
-              <button 
-                type="button"
-                onClick={handleMagicFill}
-                disabled={extracting || (!magicText.trim() && !imagePayload)}
-                className="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white rounded-lg px-4 py-2 text-sm font-medium transition-colors flex items-center justify-center shrink-0"
-              >
-                {extracting ? 'Extracting...' : '✨ Fill Form'}
-              </button>
-            </div>
-
-            {magicFeedback && (
-              <div className={`mt-2 text-xs px-2.5 py-1.5 rounded-md font-medium ${
-                magicFeedback.type === 'success'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : magicFeedback.type === 'warning'
-                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                  : 'bg-red-50 text-red-700 border border-red-200'
-              }`}>
-                {magicFeedback.text}
-              </div>
-            )}
-          </div>
-
-          <div className="relative py-1">
-             <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border"></div></div>
-             <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-slate-400 uppercase tracking-wider">Review & Edit</span></div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Business Name</label>
-              <input required type="text" className="input-field" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Mobile</label>
-              <input required type="text" className="input-field" value={formData.mobile} onChange={e => setFormData({...formData, mobile: e.target.value})} />
-            </div>
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Owner / Contact Name</label>
-              <input type="text" className="input-field" value={formData.ownerName} onChange={e => setFormData({...formData, ownerName: e.target.value})} placeholder="e.g. Sandeep Bhai" />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Business Type</label>
-                <input type="text" className="input-field" value={formData.businessType} onChange={e => setFormData({...formData, businessType: e.target.value})} />
-              </div>
-              <div>
-                <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">City</label>
-                <input type="text" className="input-field" value={formData.city} onChange={e => setFormData({...formData, city: e.target.value})} placeholder="e.g. Surat" />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Full Address</label>
-              <input type="text" className="input-field" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} placeholder="e.g. 123 Main G.T Road" />
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Google Maps URL</label>
-              <input type="text" className="input-field" value={formData.mapsUrl} onChange={e => setFormData({...formData, mapsUrl: e.target.value})} placeholder="e.g. https://google.com/maps/..." />
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Website Link</label>
-              <input type="text" className="input-field" value={formData.website} onChange={e => setFormData({...formData, website: e.target.value})} placeholder="e.g. https://example.com" />
-            </div>
-
-            <details className="group border border-slate-200 rounded-lg bg-slate-50 open:bg-white transition-colors">
-              <summary className="flex items-center justify-between cursor-pointer p-3 font-medium text-slate-700 select-none">
-                <span className="flex items-center gap-2 text-sm"><Sparkles size={16} className="text-purple-500" /> Social Media Links (Optional)</span>
-                <ChevronDown size={18} className="text-slate-400 group-open:-rotate-180 transition-transform duration-200" />
-              </summary>
-              <div className="p-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Instagram</label>
-                  <input type="text" className="input-field" value={formData.socials.instagram} onChange={e => setFormData({...formData, socials: {...formData.socials, instagram: e.target.value}})} placeholder="URL or handle" />
-                </div>
-                <div>
-                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Facebook</label>
-                  <input type="text" className="input-field" value={formData.socials.facebook} onChange={e => setFormData({...formData, socials: {...formData.socials, facebook: e.target.value}})} placeholder="URL or handle" />
-                </div>
-                <div>
-                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">LinkedIn</label>
-                  <input type="text" className="input-field" value={formData.socials.linkedin} onChange={e => setFormData({...formData, socials: {...formData.socials, linkedin: e.target.value}})} placeholder="URL or handle" />
-                </div>
-                <div>
-                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">YouTube</label>
-                  <input type="text" className="input-field" value={formData.socials.youtube} onChange={e => setFormData({...formData, socials: {...formData.socials, youtube: e.target.value}})} placeholder="URL or channel" />
-                </div>
-              </div>
-            </details>
-
-            <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Type</label>
-              <select className="input-field" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}>
-                <option value="Hot">Hot</option>
-                <option value="Warm">Warm</option>
-                <option value="Cold">Cold</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Ask For</label>
-              <input
-                type="text"
-                list="ask-for-options-add"
-                className="input-field"
-                value={formData.source}
-                onChange={e => setFormData({...formData, source: e.target.value})}
-                placeholder="e.g. Website, Booking Portal, CRM..."
-              />
-              <datalist id="ask-for-options-add">
-                <option value="Website" />
-                <option value="CRM" />
-                <option value="Website+CRM" />
-                <option value="Booking Website" />
-                <option value="E-Commerce Catalog" />
-              </datalist>
-            </div>
-          </div>
-
-          <LeadOriginField
-            value={formData.leadOrigin}
-            onChange={(val) => setFormData({ ...formData, leadOrigin: val })}
-          />
-
-          <div className="grid grid-cols-2 gap-4 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-700 font-bold mb-1.5">Department</label>
-              <select className="input-field bg-white font-semibold" value={formData.department} onChange={e => setFormData({...formData, department: e.target.value})}>
-                <option value="tech">💻 Tech Dept</option>
-                <option value="marketing">📢 Marketing Dept</option>
-                <option value="google">📍 Google Dept</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-700 font-bold mb-1.5">Data Era</label>
-              <select className="input-field bg-white font-semibold" value={formData.isOldData ? 'old' : 'new'} onChange={e => setFormData({...formData, isOldData: e.target.value === 'old'})}>
-                <option value="new">✨ Active (New System)</option>
-                <option value="old">📦 Old Data Archive</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Initial Status</label>
-            <select
-              className="input-field"
-              value={formData.status}
-              onChange={e => {
-                const newStatus = e.target.value;
-                const willBeFollowUp = newStatus.toLowerCase().includes('follow');
-                setFormData(prev => ({
-                  ...prev,
-                  status: newStatus,
-                  followupDate: willBeFollowUp && !prev.followupDate ? getOffsetDateStr(1) : prev.followupDate
-                }));
-              }}
-            >
-              <option value="New">New</option>
-              <option value="Pending">Pending</option>
-              <option value="In Process">In Process</option>
-              <option value="Send Detail">Send Detail</option>
-              <option value="Follow-up Letter">Follow-up Letter</option>
-              <option value="Contacted">Contacted</option>
-              <option value="Won">Won</option>
-              <option value="Lost">Lost</option>
-              <option value="Permanently Lost">Permanently Lost</option>
-            </select>
-            {isFollowUpSelected && (
-              <p className="text-[11px] text-indigo-600 font-medium mt-1.5 flex items-center gap-1">
-                <Sparkles size={12} /> Click Next to fill out the AI Follow-up form before saving.
-              </p>
-            )}
-          </div>
-
-          <div className="mt-4 flex gap-3 justify-end">
-            <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-            <button type="submit" disabled={loading} className="btn-primary min-w-[110px]">
-              {isFollowUpSelected ? 'Next →' : (loading ? 'Saving...' : 'Save Lead')}
-            </button>
-          </div>
-        </form>
-        </>
-        ) : (
-        <>
-          {/* Lead Summary Strip */}
-          <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-900 truncate">{formData.name}</div>
-              <div className="text-[11px] text-slate-500 truncate">{formData.mobile}{formData.city ? ` • ${formData.city}` : ''}</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 shrink-0 px-2 py-1 rounded hover:bg-indigo-50 transition-colors"
-            >
-              Edit Lead Info
-            </button>
-          </div>
-
-          {/* AI Follow-up Auto-Fill Section (matching AI Call Logger) */}
-          <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs uppercase tracking-wider text-indigo-700 font-bold flex items-center gap-1">
-                <Sparkles size={14}/> AI Follow-up Fill
-              </label>
-
-              <div className="flex items-center gap-3">
-                {(followupMagicText || followupImagePayload) && (
                   <button
                     type="button"
-                    onClick={() => { setFollowupMagicText(''); setFollowupImagePayload(null); setFollowupMagicFeedback(null); }}
-                    className="text-xs text-slate-500 hover:text-slate-700 font-medium"
+                    onClick={handleMagicFill}
+                    disabled={extracting || (!magicText.trim() && !imagePayload)}
+                    className="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white rounded-lg px-4 py-2 text-sm font-medium transition-colors flex items-center justify-center shrink-0"
                   >
-                    Clear
+                    {extracting ? 'Extracting...' : '✨ Fill Form'}
                   </button>
+                </div>
+
+                {magicFeedback && (
+                  <div className={`mt-2 text-xs px-2.5 py-1.5 rounded-md font-medium ${magicFeedback.type === 'success'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : magicFeedback.type === 'warning'
+                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                        : 'bg-red-50 text-red-700 border border-red-200'
+                    }`}>
+                    {magicFeedback.text}
+                  </div>
                 )}
-
-                <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-xs font-semibold">
-                  <ImagePlus size={16} />
-                  <span>Upload Note</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
-                </label>
               </div>
-            </div>
 
-            {followupImagePayload?.preview && (
-              <div className="relative inline-block mb-2">
-                <img src={followupImagePayload.preview} alt="Follow-up Note Preview" className="h-16 rounded border border-indigo-200 object-cover" />
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border"></div></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-slate-400 uppercase tracking-wider">Review & Edit</span></div>
+              </div>
+
+              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Business Name</label>
+                    <input required type="text" className="input-field" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Mobile</label>
+                    <input required type="text" className="input-field" value={formData.mobile} onChange={e => setFormData({ ...formData, mobile: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Owner / Contact Name</label>
+                  <input type="text" className="input-field" value={formData.ownerName} onChange={e => setFormData({ ...formData, ownerName: e.target.value })} placeholder="e.g. Sandeep Bhai" />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Business Type</label>
+                    <input type="text" className="input-field" value={formData.businessType} onChange={e => setFormData({ ...formData, businessType: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">City</label>
+                    <input type="text" className="input-field" value={formData.city} onChange={e => setFormData({ ...formData, city: e.target.value })} placeholder="e.g. Surat" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Full Address</label>
+                  <input type="text" className="input-field" value={formData.address} onChange={e => setFormData({ ...formData, address: e.target.value })} placeholder="e.g. 123 Main G.T Road" />
+                </div>
+                <div>
+                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Google Maps URL</label>
+                  <input type="text" className="input-field" value={formData.mapsUrl} onChange={e => setFormData({ ...formData, mapsUrl: e.target.value })} placeholder="e.g. https://google.com/maps/..." />
+                </div>
+                <div>
+                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Website Link</label>
+                  <input type="text" className="input-field" value={formData.website} onChange={e => setFormData({ ...formData, website: e.target.value })} placeholder="e.g. https://example.com" />
+                </div>
+
+                <details className="group border border-slate-200 rounded-lg bg-slate-50 open:bg-white transition-colors">
+                  <summary className="flex items-center justify-between cursor-pointer p-3 font-medium text-slate-700 select-none">
+                    <span className="flex items-center gap-2 text-sm"><Sparkles size={16} className="text-purple-500" /> Social Media Links (Optional)</span>
+                    <ChevronDown size={18} className="text-slate-400 group-open:-rotate-180 transition-transform duration-200" />
+                  </summary>
+                  <div className="p-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Instagram</label>
+                      <input type="text" className="input-field" value={formData.socials.instagram} onChange={e => setFormData({ ...formData, socials: { ...formData.socials, instagram: e.target.value } })} placeholder="URL or handle" />
+                    </div>
+                    <div>
+                      <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Facebook</label>
+                      <input type="text" className="input-field" value={formData.socials.facebook} onChange={e => setFormData({ ...formData, socials: { ...formData.socials, facebook: e.target.value } })} placeholder="URL or handle" />
+                    </div>
+                    <div>
+                      <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">LinkedIn</label>
+                      <input type="text" className="input-field" value={formData.socials.linkedin} onChange={e => setFormData({ ...formData, socials: { ...formData.socials, linkedin: e.target.value } })} placeholder="URL or handle" />
+                    </div>
+                    <div>
+                      <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">YouTube</label>
+                      <input type="text" className="input-field" value={formData.socials.youtube} onChange={e => setFormData({ ...formData, socials: { ...formData.socials, youtube: e.target.value } })} placeholder="URL or channel" />
+                    </div>
+                  </div>
+                </details>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Type</label>
+                    <select className="input-field" value={formData.type} onChange={e => setFormData({ ...formData, type: e.target.value })}>
+                      <option value="Hot">Hot</option>
+                      <option value="Warm">Warm</option>
+                      <option value="Cold">Cold</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Ask For</label>
+                    <input
+                      type="text"
+                      list="ask-for-options-add"
+                      className="input-field"
+                      value={formData.source}
+                      onChange={e => setFormData({ ...formData, source: e.target.value })}
+                      placeholder="e.g. Website, Booking Portal, CRM..."
+                    />
+                    <datalist id="ask-for-options-add">
+                      <option value="Website" />
+                      <option value="CRM" />
+                      <option value="Website+CRM" />
+                      <option value="Booking Website" />
+                      <option value="E-Commerce Catalog" />
+                    </datalist>
+                  </div>
+                </div>
+
+                <LeadOriginField
+                  value={formData.leadOrigin}
+                  onChange={(val) => setFormData({ ...formData, leadOrigin: val })}
+                />
+
+                <div className="grid grid-cols-2 gap-4 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-700 font-bold mb-1.5">Department</label>
+                    <select className="input-field bg-white font-semibold" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}>
+                      <option value="tech">💻 Tech Dept</option>
+                      <option value="marketing">📢 Marketing Dept</option>
+                      <option value="google">📍 Google Dept</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-slate-700 font-bold mb-1.5">Data Era</label>
+                    <select className="input-field bg-white font-semibold" value={formData.isOldData ? 'old' : 'new'} onChange={e => setFormData({ ...formData, isOldData: e.target.value === 'old' })}>
+                      <option value="new">✨ Active (New System)</option>
+                      <option value="old">📦 Old Data Archive</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs uppercase tracking-wider text-slate-500 mb-1.5">Initial Status</label>
+                  <select
+                    className="input-field"
+                    value={formData.status}
+                    onChange={e => {
+                      const newStatus = e.target.value;
+                      const willBeFollowUp = newStatus.toLowerCase().includes('follow');
+                      setFormData(prev => ({
+                        ...prev,
+                        status: newStatus,
+                        followupDate: willBeFollowUp && !prev.followupDate ? getOffsetDateStr(1) : prev.followupDate
+                      }));
+                    }}
+                  >
+                    <option value="New">New</option>
+                    <option value="Pending">Pending</option>
+                    <option value="In Process">In Process</option>
+                    <option value="Send Detail">Send Detail</option>
+                    <option value="Follow-up Letter">Follow-up Letter</option>
+                    <option value="Contacted">Contacted</option>
+                    <option value="Won">Won</option>
+                    <option value="Lost">Lost</option>
+                    <option value="Permanently Lost">Permanently Lost</option>
+                  </select>
+                  {isFollowUpSelected && (
+                    <p className="text-[11px] text-indigo-600 font-medium mt-1.5 flex items-center gap-1">
+                      <Sparkles size={12} /> Click Next to fill out the AI Follow-up form before saving.
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-4 flex gap-3 justify-end">
+                  <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+                  <button type="submit" disabled={loading} className="btn-primary min-w-[110px]">
+                    {isFollowUpSelected ? 'Next →' : (loading ? 'Saving...' : 'Save Lead')}
+                  </button>
+                </div>
+              </form>
+            </>
+          ) : (
+            <>
+              {/* Lead Summary Strip */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 truncate">{formData.name}</div>
+                  <div className="text-[11px] text-slate-500 truncate">{formData.mobile}{formData.city ? ` • ${formData.city}` : ''}</div>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setFollowupImagePayload(null)}
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 shadow-md"
+                  onClick={() => setStep(1)}
+                  className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 shrink-0 px-2 py-1 rounded hover:bg-indigo-50 transition-colors"
                 >
-                  <X size={12} />
+                  Edit Lead Info
                 </button>
               </div>
-            )}
 
-            <div className="flex flex-col sm:flex-row gap-2">
-              <textarea
-                rows="2"
-                className="w-full border border-indigo-200 rounded-md p-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-none flex-1 bg-white placeholder:text-indigo-300"
-                placeholder="Dictate notes or paste WhatsApp/note image (Ctrl+V), e.g. 'Client is hot, send proposal tomorrow...'"
-                value={followupMagicText}
-                onChange={e => setFollowupMagicText(e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={handleFollowupMagicFill}
-                disabled={extractingFollowup || (!followupMagicText.trim() && !followupImagePayload)}
-                className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg px-3 py-2 text-sm font-semibold transition-colors flex items-center justify-center shrink-0"
-              >
-                {extractingFollowup ? 'Processing...' : '✨ Auto-Fill'}
-              </button>
-            </div>
+              {/* AI Follow-up Auto-Fill Section (matching AI Call Logger) */}
+              <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3">
+                <div className="flex justify-between items-center mb-2">
+                  <label className="text-xs uppercase tracking-wider text-indigo-700 font-bold flex items-center gap-1">
+                    <Sparkles size={14} /> AI Follow-up Fill
+                  </label>
 
-            {followupMagicFeedback && (
-              <div className={`mt-2 text-xs px-2.5 py-1.5 rounded-md font-medium ${
-                followupMagicFeedback.type === 'success'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : followupMagicFeedback.type === 'warning'
-                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                  : 'bg-red-50 text-red-700 border border-red-200'
-              }`}>
-                {followupMagicFeedback.text}
+                  <div className="flex items-center gap-3">
+                    {(followupMagicText || followupImagePayload) && (
+                      <button
+                        type="button"
+                        onClick={() => { setFollowupMagicText(''); setFollowupImagePayload(null); setFollowupMagicFeedback(null); }}
+                        className="text-xs text-slate-500 hover:text-slate-700 font-medium"
+                      >
+                        Clear
+                      </button>
+                    )}
+
+                    <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-xs font-semibold">
+                      <ImagePlus size={16} />
+                      <span>Upload Note</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+                    </label>
+                  </div>
+                </div>
+
+                {followupImagePayload?.preview && (
+                  <div className="relative inline-block mb-2">
+                    <img src={followupImagePayload.preview} alt="Follow-up Note Preview" className="h-16 rounded border border-indigo-200 object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setFollowupImagePayload(null)}
+                      className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 shadow-md"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <textarea
+                    rows="2"
+                    className="w-full border border-indigo-200 rounded-md p-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-none flex-1 bg-white placeholder:text-indigo-300"
+                    placeholder="Dictate notes or paste WhatsApp/note image (Ctrl+V), e.g. 'Client is hot, send proposal tomorrow...'"
+                    value={followupMagicText}
+                    onChange={e => setFollowupMagicText(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleFollowupMagicFill}
+                    disabled={extractingFollowup || (!followupMagicText.trim() && !followupImagePayload)}
+                    className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg px-3 py-2 text-sm font-semibold transition-colors flex items-center justify-center shrink-0"
+                  >
+                    {extractingFollowup ? 'Processing...' : '✨ Auto-Fill'}
+                  </button>
+                </div>
+
+                {followupMagicFeedback && (
+                  <div className={`mt-2 text-xs px-2.5 py-1.5 rounded-md font-medium ${followupMagicFeedback.type === 'success'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : followupMagicFeedback.type === 'warning'
+                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                        : 'bg-red-50 text-red-700 border border-red-200'
+                    }`}>
+                    {followupMagicFeedback.text}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <div className="relative py-0.5">
-            <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border"></div></div>
-            <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-slate-400 uppercase tracking-wider">Follow-up Details</span></div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div>
-              <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Notes</label>
-              <textarea
-                rows={3}
-                className="w-full border border-slate-200 rounded-md p-2.5 text-sm focus:border-primary focus:outline-none resize-none"
-                placeholder="What did you discuss or what should happen on the follow-up?"
-                value={formData.followupNote}
-                onChange={e => {
-                  const val = e.target.value;
-                  const updates = { followupNote: val };
-                  if (val.toLowerCase().includes('lost') || val.toLowerCase().includes('close')) {
-                    updates.status = 'Lost';
-                    updates.followupDate = '';
-                  }
-                  setFormData({ ...formData, ...updates });
-                }}
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Purpose / Outcome</label>
-              <input
-                type="text"
-                className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
-                placeholder="e.g. Send proposal, Call back for pricing, Demo sync"
-                value={formData.followupOutcome}
-                onChange={e => setFormData({ ...formData, followupOutcome: e.target.value })}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Type</label>
-                <select
-                  className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
-                  value={formData.type}
-                  onChange={e => setFormData({ ...formData, type: e.target.value })}
-                >
-                  <option value="Hot">Hot</option>
-                  <option value="Warm">Warm</option>
-                  <option value="Cold">Cold</option>
-                  <option value="Won">Won</option>
-                  <option value="Lost">Lost</option>
-                </select>
+              <div className="relative py-0.5">
+                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border"></div></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-slate-400 uppercase tracking-wider">Follow-up Details</span></div>
               </div>
-              <div>
-                <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Status</label>
-                <select
-                  className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
-                  value={formData.status}
-                  onChange={e => setFormData({ ...formData, status: e.target.value })}
-                >
-                  <option value="Follow-up Letter">Follow-up Letter</option>
-                  <option value="Pending">Pending</option>
-                  <option value="In Process">In Process</option>
-                  <option value="Send Detail">Send Detail</option>
-                  <option value="Contacted">Contacted</option>
-                  <option value="Won">Won</option>
-                  <option value="Lost">Lost</option>
-                  <option value="Permanently Lost">Permanently Lost</option>
-                </select>
-              </div>
-            </div>
 
-            <ReminderScheduleFields
-              compact
-              followupDate={formData.followupDate || ''}
-              followupTime={formData.followupTime || ''}
-              followupLabel={formData.followupLabel || ''}
-              followupImportant={Boolean(formData.followupImportant)}
-              onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
-            />
+              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                <div>
+                  <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Notes</label>
+                  <textarea
+                    rows={3}
+                    className="w-full border border-slate-200 rounded-md p-2.5 text-sm focus:border-primary focus:outline-none resize-none"
+                    placeholder="What did you discuss or what should happen on the follow-up?"
+                    value={formData.followupNote}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const updates = { followupNote: val };
+                      if (val.toLowerCase().includes('lost') || val.toLowerCase().includes('close')) {
+                        updates.status = 'Lost';
+                        updates.followupDate = '';
+                      }
+                      setFormData({ ...formData, ...updates });
+                    }}
+                  />
+                </div>
 
-            <div className="mt-2 flex gap-3 justify-between">
-              <button type="button" onClick={() => setStep(1)} className="btn-secondary">
-                ← Back
-              </button>
-              <div className="flex gap-2">
-                <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-                <button type="submit" disabled={loading} className="btn-primary min-w-[110px]">
-                  {loading ? 'Saving...' : 'Save Lead'}
-                </button>
-              </div>
-            </div>
-          </form>
-        </>
-        )}
-      </div>
+                <div>
+                  <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Purpose / Outcome</label>
+                  <input
+                    type="text"
+                    className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
+                    placeholder="e.g. Send proposal, Call back for pricing, Demo sync"
+                    value={formData.followupOutcome}
+                    onChange={e => setFormData({ ...formData, followupOutcome: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Type</label>
+                    <select
+                      className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
+                      value={formData.type}
+                      onChange={e => setFormData({ ...formData, type: e.target.value })}
+                    >
+                      <option value="Hot">Hot</option>
+                      <option value="Warm">Warm</option>
+                      <option value="Cold">Cold</option>
+                      <option value="Won">Won</option>
+                      <option value="Lost">Lost</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Status</label>
+                    <select
+                      className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
+                      value={formData.status}
+                      onChange={e => setFormData({ ...formData, status: e.target.value })}
+                    >
+                      <option value="Follow-up Letter">Follow-up Letter</option>
+                      <option value="Pending">Pending</option>
+                      <option value="In Process">In Process</option>
+                      <option value="Send Detail">Send Detail</option>
+                      <option value="Contacted">Contacted</option>
+                      <option value="Won">Won</option>
+                      <option value="Lost">Lost</option>
+                      <option value="Permanently Lost">Permanently Lost</option>
+                    </select>
+                  </div>
+                </div>
+
+                <ReminderScheduleFields
+                  compact
+                  followupDate={formData.followupDate || ''}
+                  followupTime={formData.followupTime || ''}
+                  followupLabel={formData.followupLabel || ''}
+                  followupImportant={Boolean(formData.followupImportant)}
+                  onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+                />
+
+                <div className="mt-2 flex gap-3 justify-between">
+                  <button type="button" onClick={() => setStep(1)} className="btn-secondary">
+                    ← Back
+                  </button>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+                    <button type="submit" disabled={loading} className="btn-primary min-w-[110px]">
+                      {loading ? 'Saving...' : 'Save Lead'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -2090,7 +2079,7 @@ export function ViewLogsModal({ lead, onClose }) {
             <X size={20} />
           </button>
         </div>
-        
+
         <div className="p-5 overflow-y-auto flex-1">
           {(!lead.callLogs || lead.callLogs.length === 0) ? (
             <div className="text-center text-slate-400 py-8">
@@ -2102,7 +2091,7 @@ export function ViewLogsModal({ lead, onClose }) {
                 <div key={idx} className="relative pl-6">
                   {/* Timeline dot */}
                   <div className="absolute w-3 h-3 bg-cyan-500 rounded-full -left-[6.5px] top-1.5 shadow-[0_0_10px_rgba(6,182,212,0.5)]"></div>
-                  
+
                   <div className="bg-white/50 border border-slate-300 rounded-lg p-4">
                     <div className="flex justify-between items-start mb-2">
                       <div className="text-xs text-slate-500 font-medium bg-slate-50 px-2 py-1 rounded">
@@ -2122,7 +2111,7 @@ export function ViewLogsModal({ lead, onClose }) {
             </div>
           )}
         </div>
-        
+
         <div className="p-4 border-t border-border bg-white/30 flex justify-end">
           <button onClick={onClose} className="btn-secondary">Close</button>
         </div>
@@ -2138,12 +2127,13 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
     note: '',
     typeAtTime: lead.type || 'Cold',
     statusAtTime: lead.status || 'Pending',
+    preferredLanguage: lead.preferredLanguage || '',
     nextFollowup: '',
     followupTime: lead.followupTime || '',
     followupLabel: lead.followupLabel || '',
     followupImportant: Boolean(lead.followupImportant),
   });
-  
+
   const [loading, setLoading] = useState(false);
   const [magicText, setMagicText] = useState('');
   const [extracting, setExtracting] = useState(false);
@@ -2172,7 +2162,7 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
         imagePayload?.base64 || null,
         imagePayload?.mimeType || null
       );
-      
+
       setFormData(prev => ({
         ...prev,
         note: data.note || prev.note,
@@ -2199,6 +2189,7 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
         note: submittedNote,
         typeAtTime: formData.typeAtTime,
         statusAtTime: formData.statusAtTime,
+        preferredLanguage: formData.preferredLanguage || '',
         nextFollowup: formData.nextFollowup || null,
         followupTime: formData.nextFollowup ? (formData.followupTime || '') : '',
         followupLabel: formData.nextFollowup ? (formData.followupLabel || '') : '',
@@ -2252,17 +2243,17 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
             <X size={20} />
           </button>
         </div>
-        
+
         <div className="p-5 flex flex-col gap-4 overflow-y-auto">
           {/* AI Magic Fill Section */}
           <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3">
             <div className="flex justify-between items-center mb-2">
               <label className="text-xs uppercase tracking-wider text-indigo-700 font-bold flex items-center gap-1">
-                <Sparkles size={14}/> AI Call Logger
+                <Sparkles size={14} /> AI Call Logger
               </label>
-              
+
               <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-xs font-semibold">
-                <ImagePlus size={16} /> 
+                <ImagePlus size={16} />
                 <span>Upload Note</span>
                 <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
               </label>
@@ -2271,8 +2262,8 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
             {imagePayload?.preview && (
               <div className="relative inline-block mb-2">
                 <img src={imagePayload.preview} alt="Preview" className="h-16 rounded border border-indigo-200 object-cover" />
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => setImagePayload(null)}
                   className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 shadow-md"
                 >
@@ -2282,14 +2273,14 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
             )}
 
             <div className="flex flex-col sm:flex-row gap-2">
-              <textarea 
+              <textarea
                 rows="2"
                 className="w-full border border-indigo-200 rounded-md p-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-none flex-1 bg-white placeholder:text-indigo-300"
                 placeholder="Dictate your notes e.g. 'Client is hot, send details...'"
                 value={magicText}
                 onChange={e => setMagicText(e.target.value)}
               />
-              <button 
+              <button
                 type="button"
                 onClick={handleMagicFill}
                 disabled={extracting || (!magicText.trim() && !imagePayload)}
@@ -2317,10 +2308,10 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
 
             <div>
               <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Notes</label>
-              <textarea 
+              <textarea
                 required
-                rows={3} 
-                className="w-full border border-slate-200 rounded-md p-2 text-sm focus:border-primary focus:outline-none resize-none" 
+                rows={3}
+                className="w-full border border-slate-200 rounded-md p-2 text-sm focus:border-primary focus:outline-none resize-none"
                 placeholder="What did you discuss?"
                 value={formData.note}
                 onChange={e => {
@@ -2330,11 +2321,11 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
                     updates.statusAtTime = 'Lost';
                     updates.nextFollowup = '';
                   }
-                  setFormData({...formData, ...updates});
+                  setFormData({ ...formData, ...updates });
                 }}
               />
             </div>
-            
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Type</label>
@@ -2344,7 +2335,7 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
                   if (val === 'Lost' && !formData.note.trim()) {
                     updates.note = 'Lost - Future needs / Not interested';
                   }
-                  setFormData({...formData, ...updates});
+                  setFormData({ ...formData, ...updates });
                 }}>
                   <option value="Hot">Hot</option>
                   <option value="Warm">Warm</option>
@@ -2355,8 +2346,8 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
               </div>
               <div>
                 <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Update Status</label>
-                <select 
-                  className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none" 
+                <select
+                  className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
                   value={formData.statusAtTime}
                   onChange={e => {
                     const val = e.target.value;
@@ -2364,7 +2355,7 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
                     if ((val === 'Lost' || val === 'Permanently Lost') && !formData.note.trim()) {
                       updates.note = 'Lost - Future needs / Not interested';
                     }
-                    setFormData({...formData, ...updates});
+                    setFormData({ ...formData, ...updates });
                   }}
                 >
                   <option value="Pending">Pending</option>
@@ -2378,7 +2369,35 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
                 </select>
               </div>
             </div>
-            
+
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Client Spoke In (WhatsApp Language)</label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: '', label: 'Auto' },
+                  { id: 'gujarati', label: '🇮🇳 ગુજરાતી' },
+                  { id: 'english', label: '🇬🇧 English' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id || 'auto'}
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, preferredLanguage: opt.id }))}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-all ${
+                      (formData.preferredLanguage || '') === opt.id
+                        ? opt.id === 'gujarati'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                          : opt.id === 'english'
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <ReminderScheduleFields
               compact
               followupDate={formData.nextFollowup}
@@ -2397,7 +2416,7 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
             />
           </form>
         </div>
-        
+
         <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-wrap gap-2 justify-end mt-auto">
           <button type="button" onClick={onClose} className="px-3.5 py-2 text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 font-medium text-sm transition-colors">Cancel</button>
           <button

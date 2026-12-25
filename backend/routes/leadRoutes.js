@@ -637,6 +637,11 @@ router.post('/:id/call-logs', async (req, res) => {
 
   try {
     const departmentFilter = getDepartmentFilter(req);
+    const detectedLang = validation.data.preferredLanguage
+      || (/[\u0A80-\u0AFF]/.test(validation.data.note || '') || /\bgujarati\b|\bguj\b/i.test(validation.data.note || '')
+        ? 'gujarati'
+        : (/\benglish\b|\beng\b/i.test(validation.data.note || '') ? 'english' : ''));
+
     const logEntry = {
       _id: new mongoose.Types.ObjectId(),
       note: validation.data.note,
@@ -644,6 +649,7 @@ router.post('/:id/call-logs', async (req, res) => {
       followupTime: validation.data.followupTime || '',
       followupLabel: validation.data.followupLabel || '',
       followupImportant: Boolean(validation.data.followupImportant),
+      languageAtTime: detectedLang,
       outcome: validation.data.outcome || '',
       date: new Date(),
     };
@@ -653,6 +659,7 @@ router.post('/:id/call-logs', async (req, res) => {
     const setFields = {};
     if (validation.data.typeAtTime) setFields.type = validation.data.typeAtTime;
     if (validation.data.statusAtTime) setFields.status = validation.data.statusAtTime;
+    if (detectedLang) setFields.preferredLanguage = detectedLang;
     if (/\bwhatsapp\b|\bwa\b|demo\s*links|pitch/i.test(validation.data.note || '')) {
       setFields.whatsappSent = true;
       setFields.whatsappSentAt = new Date();
@@ -940,6 +947,9 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
       return res.status(404).json({ message: 'Invalid lead ID format.' });
     }
     const callDiscussion = typeof req.body?.callDiscussion === 'string' ? req.body.callDiscussion.trim() : '';
+    const selectedTopics = Array.isArray(req.body?.selectedTopics)
+      ? req.body.selectedTopics.map(t => String(t || '').trim()).filter(Boolean).slice(0, 8)
+      : [];
 
     const departmentFilter = getDepartmentFilter(req);
     const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter }).lean();
@@ -970,38 +980,72 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
         model: 'gemini-2.5-flash',
         generationConfig: { responseMimeType: 'application/json' },
       });
-      const prompt = `You are Manthan at Webiox Digital Solution (${portfolioMatch.agencyUrl}, Portfolio: ${portfolioMatch.portfolioUrl}).
-You ALREADY sent details earlier and just spoke with this client on a phone call. Now they need specific follow-up details based on what was discussed on the call.
-Write BOTH a clear English WhatsApp message AND a clear Gujarati Unicode (ગુજરાતી) WhatsApp message specifically answering THIS call discussion.
+      const prompt = `You are Manthan, Founder of Webiox Digital Solution in Surat (${portfolioMatch.agencyUrl}, Portfolio: ${portfolioMatch.portfolioUrl}).
+You ALREADY sent an intro earlier and just spoke with this client on a phone call. Now write TWO world-class, high-converting WhatsApp messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — based strictly on what was discussed on the phone call.
 
-Lead Details:
+Lead Profile:
 - Business Name: ${lead.name}
 - Owner / Contact: ${lead.ownerName || 'Owner / Team'}
 - Category: ${lead.businessType || 'Business'}
 - City: ${lead.city || 'India'}
-- What We Can Build: ${lead.socials?.whatToBuild || 'Custom website & WhatsApp CRM'}
-- Next Scheduled Follow-up: ${lead.followupDate ? new Date(lead.followupDate).toLocaleDateString() : 'Not set'}${lead.followupTime ? ` ${lead.followupTime}` : ''}${lead.followupLabel ? ` (${lead.followupLabel})` : ''}
+- Preferred Language Noted: ${lead.preferredLanguage || 'Auto'}
+- Planned Solution Context: ${lead.socials?.whatToBuild || 'Custom mobile-first website & WhatsApp CRM'}
+- Next Follow-up Scheduled: ${lead.followupDate ? new Date(lead.followupDate).toLocaleDateString() : 'Not set'}${lead.followupTime ? ` ${lead.followupTime}` : ''}${lead.followupLabel ? ` (${lead.followupLabel})` : ''}
 
-Previous Call History:
+Call History:
 ${recentLogs || 'No prior logs'}
 
-Today's Call Discussion / Client Requirements:
+Today's Call Discussion & Selected Topics:
+Discussion Note: """${effectiveDiscussion.slice(0, 1200)}"""
+Topics to Highlight: ${selectedTopics.join(', ') || 'Based on call discussion'}
+
+Matching Webiox Portfolio & Live Links (${portfolioMatch.categoryLabel}):
+${linksText || `- ${portfolioMatch.agencyUrl}`}
+
+Style Benchmark for Gujarati (copy this exact warmth, *Bold* structure, pure Gujarati phrasing, and emoji restraint):
 """
-${effectiveDiscussion.slice(0, 1200)}
+જય શ્રી કૃષ્ણ સાહેબ, Webiox Digital Solution (સુરત) માંથી મંથન. હમણાં ફોન પર આપણી સરસ વાત થઈ એ મુજબ આગળની ડિટેલ્સ નીચે મુજબ છે:
+
+*આપની જરૂરિયાત મુજબ મુખ્ય ફીચર્સ:*
+• સ્માર્ટ મોબાઈલ વેબસાઇટ અને લાઈવ કેટેલોગ
+• સરળ EMI કેલ્ક્યુલેટર અને સીધી WhatsApp ઇન્ક્વાયરી
+• 7 દિવસમાં કમ્પ્લીટ સેટઅપ અને લાઈવ સપોર્ટ
+
+*લાઈવ પ્રોજેક્ટ્સ જુઓ:*
+🚘 Hariram Cars: https://hariramcars.com/
+📊 Webiox પોર્ટફોલિયો: https://manthan.webiox.tech/
+
+સાહેબ, એકવાર શાંતિથી ચેક કરીને જણાવશો — કોઈ ફેરફાર કરવો હોય તો કહેજો.
+— મંથન, Webiox
 """
 
-Relevant Webiox Portfolio & Live Links (${portfolioMatch.categoryLabel}):
-${linksText || `- ${portfolioMatch.agencyUrl}`}
+Style Benchmark for English (crisp, structured, executive B2B):
+"""
+Hi [Owner Name], great speaking with you just now — Manthan here from Webiox Digital Solution.
+
+*As Discussed on Our Call:*
+• [Clear bullet answering specific requirement #1]
+• [Clear bullet answering specific requirement #2]
+• [Timeline / quote clarity if asked]
+
+*Live Examples for Reference:*
+• [Project Name]: [URL]
+
+Take a quick look whenever free and let me know if you'd like any changes before we lock the next step.
+— Manthan, Webiox
+"""
+
+STRICT RULES:
+1. NEVER copy raw internal CRM words like "Hot", "Warm", "Cold", "no answer", "busy", "follow-up letter", "pitch", or "we talk with sir" into either message — convert rough notes into polite, complete client-facing sentences.
+2. In "messageGujarati": write 95%+ natural Gujarati script (ગુજરાતી). NEVER paste raw English paragraphs like "Custom Next.js Self-Drive Booking Website" inside Gujarati bullets — translate every feature (EMI calculator, online booking, UPI payment, inventory filter, fast delivery) into clear everyday Gujarati! Keep only brand names/URLs in English.
+3. Only label links marked 'our live client project' as live client work; label 'live design reference' links as design reference/samples.
+4. Keep each message scannable with *Bold* headers, blank lines, and crisp bullets (under 950 characters each).
 
 Return ONE valid JSON object:
 {
-  "messageEnglish": "Point-wise English WhatsApp message referencing our call discussion, directly answering what the client asked for (features, demo links, pricing/timeline clarity, next step), with bullet points '• ' and blank lines (max 950 chars, signed '— Manthan, Webiox').",
-  "messageGujarati": "Point-wise natural Gujarati Unicode (ગુજરાતી) WhatsApp message referencing our phone call ('હમણાં ફોન પર વાત થઈ એ મુજબ...'), addressing every requirement discussed, with bullet points '• ', matching URLs, and clear next step (max 950 chars, signed '— મંથન, Webiox')."
-}
-
-Rules:
-- Never repeat the generic Day-1 cold intro like 'I noticed your Google reviews' — write naturally as a 2nd-time follow-up AFTER speaking on the phone.
-- Only call links marked 'our live client project' our own work; call 'live design reference' links sample/reference designs.`;
+  "messageEnglish": "...",
+  "messageGujarati": "..."
+}`;
       return await model.generateContent(prompt);
     });
 

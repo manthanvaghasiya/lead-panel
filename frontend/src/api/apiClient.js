@@ -273,8 +273,8 @@ export const getLeadAiInsight = (id, refresh = false) =>
 export const generateLeadAiReply = (id, clientReply) =>
   apiClient.post(`/leads/${id}/ai-reply`, { clientReply });
 
-export const generateCallFollowupWhatsApp = (id, callDiscussion = '') =>
-  apiClient.post(`/leads/${id}/ai-whatsapp-from-call`, { callDiscussion });
+export const generateCallFollowupWhatsApp = (id, callDiscussion = '', selectedTopics = []) =>
+  apiClient.post(`/leads/${id}/ai-whatsapp-from-call`, { callDiscussion, selectedTopics });
 
 export const generateLeadCallingKit = async (id) => {
   const res = await apiClient.post(`/leads/${id}/ai-calling-kit`);

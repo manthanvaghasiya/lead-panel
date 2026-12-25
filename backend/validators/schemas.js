@@ -143,6 +143,7 @@ const leadInputSchema = z.object({
   followupImportant: z.boolean().optional(),
   whatsappSent: z.boolean().optional(),
   whatsappSentAt: dateOrNull,
+  preferredLanguage: z.enum(['', 'gujarati', 'english']).optional(),
   tags: z.array(z.string().trim().max(40)).max(50).optional(),
   socials: socialsSchema,
 }).passthrough();
@@ -158,6 +159,7 @@ const callLogSchema = z.object({
   followupTime: z.string().trim().max(10).optional().nullable().or(z.literal('')),
   followupLabel: z.string().trim().max(120).optional().nullable().or(z.literal('')),
   followupImportant: z.boolean().optional(),
+  preferredLanguage: z.enum(['', 'gujarati', 'english']).optional(),
   outcome: z.string().trim().max(200).optional().nullable().or(z.literal('')),
 }).passthrough();
 

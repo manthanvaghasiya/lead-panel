@@ -31,6 +31,7 @@ function LeadDetail() {
   const [note, setNote] = useState('');
   const [logType, setLogType] = useState(cachedMatch?.type || 'Cold');
   const [logStatus, setLogStatus] = useState(cachedMatch?.status || 'Pending');
+  const [logPreferredLanguage, setLogPreferredLanguage] = useState(cachedMatch?.preferredLanguage || '');
   const [nextFollowup, setNextFollowup] = useState(() => {
     if (cachedMatch?.followupDate) {
       const d = new Date(cachedMatch.followupDate);
@@ -277,6 +278,7 @@ function LeadDetail() {
       setLead(freshCached);
       setLogType(freshCached.type || 'Cold');
       setLogStatus(freshCached.status || 'Pending');
+      setLogPreferredLanguage(freshCached.preferredLanguage || '');
       setAiInsight(freshCached.lastAiInsight?.summary ? freshCached.lastAiInsight : null);
       setLoading(false);
     } else {
@@ -317,6 +319,7 @@ function LeadDetail() {
       if (!silent) {
         setLogType(data.type || 'Cold');
         setLogStatus(data.status || 'Pending');
+        setLogPreferredLanguage(data.preferredLanguage || '');
         if (data.followupDate) {
           const d = new Date(data.followupDate);
           if (!isNaN(d.getTime())) {
@@ -489,6 +492,7 @@ function LeadDetail() {
     setNote(log.note || '');
     setLogType(log.typeAtTime || 'Cold');
     setLogStatus(log.statusAtTime || 'Pending');
+    setLogPreferredLanguage(log.languageAtTime || lead?.preferredLanguage || '');
     if (log.nextFollowup) {
       const d = new Date(log.nextFollowup);
       if (!isNaN(d.getTime())) {
@@ -514,6 +518,7 @@ function LeadDetail() {
     setFollowupImportant(false);
     setLogType(lead.type || 'Cold');
     setLogStatus(lead.status || 'Pending');
+    setLogPreferredLanguage(lead?.preferredLanguage || '');
   };
 
   const handleDeleteLog = async (logId) => {
@@ -1708,6 +1713,33 @@ function LeadDetail() {
                     </select>
                   </div>
                 </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Client Spoke In (WhatsApp Language)</label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: '', label: 'Auto' },
+                      { id: 'gujarati', label: '🇮🇳 ગુજરાતી' },
+                      { id: 'english', label: '🇬🇧 English' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id || 'auto'}
+                        type="button"
+                        onClick={() => setLogPreferredLanguage(opt.id)}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-all ${
+                          logPreferredLanguage === opt.id
+                            ? opt.id === 'gujarati'
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                              : opt.id === 'english'
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <ReminderScheduleFields
                   followupDate={nextFollowup}
                   followupTime={followupTime}
@@ -1890,6 +1922,7 @@ function LeadDetail() {
         note: submittedNote,
         typeAtTime: logType,
         statusAtTime: logStatus,
+        preferredLanguage: logPreferredLanguage,
         nextFollowup,
         followupTime: nextFollowup ? followupTime : '',
         followupLabel: nextFollowup ? followupLabel : '',

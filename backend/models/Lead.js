@@ -22,6 +22,7 @@ const callLogSchema = new mongoose.Schema({
   followupTime: { type: String, trim: true, maxlength: 10 },
   followupLabel: { type: String, trim: true, maxlength: 120 },
   followupImportant: { type: Boolean, default: false },
+  languageAtTime: { type: String, enum: ['', 'gujarati', 'english'], default: '' },
   outcome: { type: String, maxlength: 200 }
 });
 
@@ -49,6 +50,7 @@ const leadSchema = new mongoose.Schema({
   followupImportant: { type: Boolean, default: false },
   whatsappSent: { type: Boolean, default: false },
   whatsappSentAt: { type: Date },
+  preferredLanguage: { type: String, enum: ['', 'gujarati', 'english'], default: '' },
   lastFollowupCompletedDate: { type: Date },
   callLogs: [callLogSchema],
   tags: [{ type: String, maxlength: 40 }],
