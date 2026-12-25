@@ -3,13 +3,14 @@ import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
+import ReminderScheduleFields from '../components/ReminderScheduleFields';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
-import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe, User } from 'lucide-react';
+import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe, User, BellRing } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube, FaFacebook, FaLinkedin } from 'react-icons/fa';
 
 const toExternalUrl = (raw, platform = '') => {
@@ -280,6 +281,9 @@ function LeadsList() {
         const { rating } = getLeadSocialSnapshot(lead);
         if (!rating || parseFloat(rating) < 4.5) return false;
       }
+      if (quickTab === 'no_website') {
+        if (!isNoWebsiteLead(lead)) return false;
+      }
 
       return true;
     });
@@ -294,6 +298,7 @@ function LeadsList() {
       new: active.filter((l) => !l.isOldData && l.status?.trim().toLowerCase() === 'new').length,
       hot: active.filter((l) => l.type === 'Hot').length,
       today: active.filter((l) => l.followupDate && new Date(l.followupDate) <= endOfToday).length,
+      no_website: active.filter((l) => isNoWebsiteLead(l)).length,
       top_rated: active.filter((l) => parseFloat(getLeadSocialSnapshot(l).rating) >= 4.5).length,
     };
   }, [safeLeads]);
@@ -473,6 +478,7 @@ function LeadsList() {
           { key: 'new', label: '✨ New To Call', count: quickTabCounts.new },
           { key: 'hot', label: '🔥 Hot Priority', count: quickTabCounts.hot },
           { key: 'today', label: '📅 Due Today', count: quickTabCounts.today },
+          { key: 'no_website', label: '🚫 No Website', count: quickTabCounts.no_website },
           { key: 'top_rated', label: '⭐ 4.5★+', count: quickTabCounts.top_rated },
         ].map((tab) => (
           <button
@@ -1904,42 +1910,14 @@ function AddLeadModal({ onClose, onSuccess }) {
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 flex items-center gap-1">
-                  <Calendar size={13} className="text-indigo-600" />
-                  Set Next Follow-up <span className="text-red-500">*</span>
-                </label>
-                <div className="flex items-center gap-1">
-                  {[
-                    { label: 'Today', days: 0 },
-                    { label: 'Tomorrow', days: 1 },
-                    { label: '+3d', days: 3 },
-                    { label: '+7d', days: 7 }
-                  ].map(preset => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, followupDate: getOffsetDateStr(preset.days) })}
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded border transition-colors ${
-                        formData.followupDate === getOffsetDateStr(preset.days)
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <input
-                required={formData.status !== 'Lost' && formData.status !== 'Permanently Lost' && formData.status !== 'Won'}
-                type="date"
-                className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none"
-                value={formData.followupDate}
-                onChange={e => setFormData({ ...formData, followupDate: e.target.value })}
-              />
-            </div>
+            <ReminderScheduleFields
+              compact
+              followupDate={formData.followupDate || ''}
+              followupTime={formData.followupTime || ''}
+              followupLabel={formData.followupLabel || ''}
+              followupImportant={Boolean(formData.followupImportant)}
+              onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+            />
 
             <div className="mt-2 flex gap-3 justify-between">
               <button type="button" onClick={() => setStep(1)} className="btn-secondary">
@@ -2022,7 +2000,10 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
     note: '',
     typeAtTime: lead.type || 'Cold',
     statusAtTime: lead.status || 'Pending',
-    nextFollowup: ''
+    nextFollowup: '',
+    followupTime: lead.followupTime || '',
+    followupLabel: lead.followupLabel || '',
+    followupImportant: Boolean(lead.followupImportant),
   });
   
   const [loading, setLoading] = useState(false);
@@ -2078,7 +2059,10 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
         note: formData.note.trim(),
         typeAtTime: formData.typeAtTime,
         statusAtTime: formData.statusAtTime,
-        nextFollowup: formData.nextFollowup || null
+        nextFollowup: formData.nextFollowup || null,
+        followupTime: formData.nextFollowup ? (formData.followupTime || '') : '',
+        followupLabel: formData.nextFollowup ? (formData.followupLabel || '') : '',
+        followupImportant: formData.nextFollowup ? Boolean(formData.followupImportant) : false,
       });
       onSuccess(data);
     } catch (err) {
@@ -2228,15 +2212,22 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
               </div>
             </div>
             
-            <div>
-              <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Set Next Follow-up</label>
-              <input 
-                type="date" 
-                className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:border-primary focus:outline-none" 
-                value={formData.nextFollowup}
-                onChange={e => setFormData({...formData, nextFollowup: e.target.value})}
-              />
-            </div>
+            <ReminderScheduleFields
+              compact
+              followupDate={formData.nextFollowup}
+              followupTime={formData.followupTime}
+              followupLabel={formData.followupLabel}
+              followupImportant={formData.followupImportant}
+              onChange={(patch) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  ...(patch.followupDate !== undefined ? { nextFollowup: patch.followupDate } : {}),
+                  ...(patch.followupTime !== undefined ? { followupTime: patch.followupTime } : {}),
+                  ...(patch.followupLabel !== undefined ? { followupLabel: patch.followupLabel } : {}),
+                  ...(patch.followupImportant !== undefined ? { followupImportant: Boolean(patch.followupImportant) } : {}),
+                }));
+              }}
+            />
           </form>
         </div>
         

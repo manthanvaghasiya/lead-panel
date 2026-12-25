@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit, User } from 'lucide-react';
+import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit, User, BellRing, Send } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 import { getLeads, deleteLead, updateLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getCleanOwnerName } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, buildDemoLinksWhatsAppMessage, openWhatsAppChat, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -50,6 +50,11 @@ function FollowUps() {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
       if (type === 'whatsapp') {
         if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
+          setWhatsappToastLead(lead);
+        }
+      }
+      if (type === 'demo') {
+        if (openWhatsAppChat(numbers[0], buildDemoLinksWhatsAppMessage(lead))) {
           setWhatsappToastLead(lead);
         }
       }
@@ -149,14 +154,16 @@ function FollowUps() {
                               <span className="truncate">{getCleanOwnerName(lead.ownerName)}</span>
                             </span>
                           )}
-                          <span className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                          <span className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5 flex-wrap">
                             {lead.source}
                             {lead.followupDate && (
                               <>
                                 <span className="mx-1 text-slate-300">•</span>
-                                <span className="text-orange-500 flex items-center gap-1 font-medium">
-                                  <Calendar size={10} className="mb-0.5" />
+                                <span className={`flex items-center gap-1 font-semibold ${lead.followupImportant ? 'text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200' : 'text-orange-500'}`}>
+                                  {lead.followupImportant ? <BellRing size={10} /> : <Calendar size={10} className="mb-0.5" />}
                                   {new Date(lead.followupDate).toLocaleDateString()}
+                                  {lead.followupTime ? ` ${formatReminderTimeDisplay(lead.followupTime)}` : ''}
+                                  {lead.followupLabel ? ` • ${lead.followupLabel}` : ''}
                                 </span>
                               </>
                             )}
@@ -271,9 +278,16 @@ function FollowUps() {
                         <button 
                           onClick={(e) => handleContactClick(e, lead, 'whatsapp')}
                           className="p-1.5 bg-green-50 text-green-600 rounded-md hover:bg-green-100 transition-colors border border-green-200 shadow-sm"
-                          title="WhatsApp"
+                          title="WhatsApp Pitch"
                         >
                           <FaWhatsapp size={14} />
+                        </button>
+                        <button
+                          onClick={(e) => handleContactClick(e, lead, 'demo')}
+                          className="p-1.5 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition-colors shadow-sm"
+                          title="Send Demo Links on WhatsApp"
+                        >
+                          <Send size={12} />
                         </button>
                         <button 
                           onClick={() => setEditModalLead(lead)}
@@ -327,6 +341,14 @@ function FollowUps() {
                     <span className="font-medium text-slate-700">{lead.mobile}</span>
                     <span className="text-slate-300">•</span>
                     <span className="truncate">{lead.city || 'No City'}</span>
+                    {lead.followupDate && (
+                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${lead.followupImportant ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-orange-50 text-orange-700 border-orange-200'}`}>
+                        {lead.followupImportant ? <BellRing size={10} /> : <Clock size={10} />}
+                        {new Date(lead.followupDate).toLocaleDateString()}
+                        {lead.followupTime ? ` ${formatReminderTimeDisplay(lead.followupTime)}` : ''}
+                        {lead.followupLabel ? ` • ${lead.followupLabel}` : ''}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -395,6 +417,7 @@ function FollowUps() {
                   <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={15} /></button>
                   <button onClick={() => handleDeleteLead(lead._id)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={16} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
+                  <button onClick={(e) => handleContactClick(e, lead, 'demo')} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-emerald-600 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Send Demo Links"><Send size={13} /> Demo</button>
                   <button onClick={() => setEditModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shadow-sm" title="Edit Lead"><Edit size={16} /></button>
                   <button onClick={() => setLogModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Log Call"><MessageSquarePlus size={16} /></button>
                   <Link to={`/leads/${leadId}`} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm" title="View Details"><Eye size={16} /></Link>

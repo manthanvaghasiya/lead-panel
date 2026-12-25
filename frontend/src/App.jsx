@@ -2,9 +2,8 @@ import React, { useState, useEffect, useContext, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { LayoutDashboard, List, Calendar, FileDown, PieChart, LogOut, Settings as SettingsIcon, Images, LayoutGrid, Zap, Building2, MessageSquare, Upload, Sliders, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FaLinkedin, FaGoogle } from 'react-icons/fa';
-import UpdatePrompt from './components/PWA/UpdatePrompt';
-import InstallButton from './components/PWA/InstallButton';
 import OfflineBadge from './components/PWA/OfflineBadge';
+import ReminderAlarmManager, { ReminderBellControl } from './components/ReminderAlarmManager';
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
 import Login from './pages/Login';
@@ -252,7 +251,6 @@ function Layout({ children }) {
 
           {/* User Profile Section */}
           <div className={`border-t border-slate-800/80 bg-slate-900/50 flex flex-col gap-2 ${isSidebarCollapsed ? 'p-4 md:p-2.5' : 'p-4'}`}>
-            <InstallButton collapsed={isSidebarCollapsed} />
             <div className={`flex items-center rounded-xl hover:bg-slate-800 transition-all duration-200 cursor-pointer group ${isSidebarCollapsed ? 'gap-3 p-2 md:flex-col md:gap-2 md:p-1.5' : 'gap-3 p-2'}`}>
               <div
                 className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center shrink-0 border-2 border-slate-700 group-hover:border-slate-500 transition-colors overflow-hidden"
@@ -308,7 +306,7 @@ function Layout({ children }) {
         {/* Main Content */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           {/* Mobile Header */}
-          <div className="md:hidden flex items-center justify-between h-16 px-4 border-b border-slate-200 bg-white/50 backdrop-blur-md z-30 sticky top-0">
+          <div className="md:hidden flex items-center justify-between h-16 px-4 border-b border-slate-200 bg-white/80 backdrop-blur-md z-30 sticky top-0">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setIsMobileMenuOpen(true)}
@@ -318,9 +316,13 @@ function Layout({ children }) {
               </button>
               <span className="font-bold text-lg tracking-wide text-slate-800">WEBIOX</span>
             </div>
+            <ReminderBellControl />
           </div>
 
           <main id="main-scroll-container" className={`flex-1 overflow-y-auto p-4 transition-all duration-300 ${isSidebarCollapsed ? 'md:p-5 lg:p-6' : 'md:p-6 lg:p-7'}`}>
+            <div className="hidden md:flex justify-end mb-2">
+              <ReminderBellControl />
+            </div>
             <ErrorBoundary>
               <Suspense fallback={<PageLoader />}>
                 {children}
@@ -329,7 +331,7 @@ function Layout({ children }) {
           </main>
         </div>
       </div>
-      <UpdatePrompt />
+      <ReminderAlarmManager />
     </div>
   );
 }

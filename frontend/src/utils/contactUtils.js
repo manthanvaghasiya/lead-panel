@@ -453,3 +453,143 @@ export const buildDefaultCallingKit = (lead) => {
     matchedLinks: sampleLinks,
   };
 };
+
+export const formatReminderTimeDisplay = (timeStr = '') => {
+  const match = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return '';
+  let h = parseInt(match[1], 10);
+  const m = match[2];
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${m} ${suffix}`;
+};
+
+export const getNextMondayDateStr = () => {
+  const d = new Date();
+  const day = d.getDay();
+  const daysUntilMonday = ((8 - day) % 7) || 7;
+  d.setDate(d.getDate() + daysUntilMonday);
+  return d.toISOString().split('T')[0];
+};
+
+export const isNoWebsiteLead = (lead) => {
+  const raw = String(lead?.website || '').trim().toLowerCase();
+  if (!raw) return true;
+  if (/^(none|no\s*website|na|n\/a|-|—|instagram\s*only|ig\s*only|wa\s*group\s*only|yt\s*only)$/i.test(raw)) {
+    return true;
+  }
+  return /carshops\.app|grexa\.site|sites\.google\.com|linktr\.ee|bio\.link/i.test(raw);
+};
+
+export const buildDemoLinksWhatsAppMessage = (lead) => {
+  const name = (lead?.name || '').trim() || 'your business';
+  const owner = getCleanOwnerName(lead?.ownerName) || `${name} team`;
+  const portfolioMatch = getMatchingPortfolioLinks(
+    lead?.businessType,
+    lead?.source,
+    lead?.socials?.summary
+  );
+  const links = (portfolioMatch.links || []).slice(0, 3);
+  const linkLines = links.map((l) => `• ${l.title}: ${l.url}`);
+  if (!linkLines.some((line) => line.includes(portfolioMatch.agencyUrl))) {
+    linkLines.push(`• Webiox Agency: ${portfolioMatch.agencyUrl}`);
+  }
+
+  return [
+    `Namaste ${owner}, Manthan here from Webiox Digital Solution.`,
+    '',
+    `Sharing live ${portfolioMatch.categoryLabel} demos for ${name}:`,
+    ...linkLines,
+    '',
+    `Please check speed and mobile look — let me know which layout fits ${name} best!`,
+    `— Manthan, Webiox`,
+  ].join('\n');
+};
+
+export const buildGentleNudgeWhatsAppMessage = (lead) => {
+  const name = (lead?.name || '').trim() || 'your business';
+  const owner = getCleanOwnerName(lead?.ownerName) || `${name} team`;
+  const city = (lead?.city || '').trim();
+  const rating = lead?.socials?.rating ? `${String(lead.socials.rating).replace(/(\/.*|out of.*)/gi, '').trim()}★` : '';
+  const portfolioMatch = getMatchingPortfolioLinks(lead?.businessType, lead?.source, lead?.socials?.summary);
+  const primaryLink = portfolioMatch.links?.[0]?.url || portfolioMatch.agencyUrl;
+
+  return [
+    `Namaste ${owner}, kem cho? Manthan from Webiox${city ? ` (Surat)` : ''}.`,
+    '',
+    `• Gentle follow-up on the demo concept I shared for ${name}${rating ? ` (${rating} rated)` : ''}.`,
+    `• Live reference link: ${primaryLink}`,
+    '',
+    `Can we do a quick 2-minute call today or tomorrow whenever you are free?`,
+    `— Manthan, Webiox`,
+  ].join('\n');
+};
+
+export const buildPostCallSummaryWhatsAppMessage = (lead) => {
+  const name = (lead?.name || '').trim() || 'your business';
+  const owner = getCleanOwnerName(lead?.ownerName) || `${name} team`;
+  const whatToBuild = (lead?.socials?.whatToBuild || '').trim();
+  const portfolioMatch = getMatchingPortfolioLinks(lead?.businessType, lead?.source, lead?.socials?.summary);
+  const demoUrl = portfolioMatch.links?.[0]?.url || portfolioMatch.agencyUrl;
+
+  const summaryScope = whatToBuild
+    ? whatToBuild.split('\n')[0].trim()
+    : `Custom mobile-first website + automated WhatsApp lead flow for ${name}`;
+
+  return [
+    `Namaste ${owner}, thank you for speaking with me just now!`,
+    '',
+    `As discussed for ${name}, quick recap:`,
+    `• Plan: ${summaryScope}`,
+    `• Live Demo Reference: ${demoUrl}`,
+    `• Portfolio: ${portfolioMatch.portfolioUrl}`,
+    '',
+    `Reply "Yes" when you've seen the demo and I'll share exact timeline & quote.`,
+    `— Manthan, Webiox`,
+  ].join('\n');
+};
+
+export const buildMiniProposalWhatsAppMessage = (lead) => {
+  const name = (lead?.name || '').trim() || 'your business';
+  const owner = getCleanOwnerName(lead?.ownerName) || `${name} team`;
+  const category = (lead?.businessType || '').trim();
+  const whatToBuild = (lead?.socials?.whatToBuild || '').trim();
+  const portfolioMatch = getMatchingPortfolioLinks(category, lead?.source, lead?.socials?.summary);
+  const topLinks = (portfolioMatch.links || []).slice(0, 2);
+
+  const scopeItems = whatToBuild
+    ? whatToBuild
+        .split(/\n|\s*\+\s*/)
+        .map((s) => s.replace(/^[•\-*]\s*/, '').trim())
+        .filter((s) => s && !/^(Our Live Work|Design Reference):/i.test(s))
+        .slice(0, 4)
+    : [
+        `Custom fast Next.js website tailored for ${name}`,
+        `Direct WhatsApp & instant inquiry capture`,
+        `Google Maps & mobile-first speed optimization`,
+      ];
+
+  const linkLines = topLinks.map((l) => `• ${l.title}: ${l.url}`);
+  if (linkLines.length === 0) {
+    linkLines.push(`• Agency & Work: ${portfolioMatch.agencyUrl}`);
+  }
+
+  return [
+    `*WEBIOX TECH PROPOSAL — ${name.toUpperCase()}*`,
+    `Prepared for: ${owner}${category ? ` (${category})` : ''}`,
+    '',
+    `*What We Will Build:*`,
+    ...scopeItems.map((item) => `• ${item}`),
+    '',
+    `*Live Client Proof:*`,
+    ...linkLines,
+    `• Agency: ${portfolioMatch.agencyUrl}`,
+    '',
+    `*Delivery & Setup:*`,
+    `• Fast turnaround: 5–10 days (full setup + mobile CRM ready)`,
+    `• Zero ads pitch — pure tech & customer automation`,
+    '',
+    `Shall we lock a quick 5-min call to finalize scope & exact budget?`,
+    `— Manthan, Webiox Digital Solution`,
+  ].join('\n');
+};

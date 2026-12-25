@@ -3,6 +3,7 @@ import { X, Sparkles, ImagePlus, ChevronDown, CheckCircle2 } from 'lucide-react'
 import { updateLead, extractLeadFromText } from '../../api/apiClient';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../../utils/magicFillUtils';
 import LeadOriginField from '../LeadOriginField';
+import ReminderScheduleFields from '../ReminderScheduleFields';
 
 export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -71,6 +72,9 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
         followupDate: lead.followupDate && !isNaN(new Date(lead.followupDate).getTime())
           ? new Date(lead.followupDate).toISOString().split('T')[0]
           : '',
+        followupTime: lead.followupTime || '',
+        followupLabel: lead.followupLabel || '',
+        followupImportant: Boolean(lead.followupImportant),
         socials: {
           instagram: lead.socials?.instagram || '',
           facebook: lead.socials?.facebook || '',
@@ -417,17 +421,14 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
             />
 
             {((formData.status || '').toLowerCase().includes('follow') || formData.followupDate) && (
-              <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3">
-                <label className="block text-xs uppercase tracking-wider text-amber-800 font-bold mb-1">
-                  Next Follow-up Date
-                </label>
-                <input
-                  type="date"
-                  className="w-full border border-amber-300 rounded-lg p-2.5 text-sm bg-white focus:border-amber-600 focus:outline-none"
-                  value={formData.followupDate || ''}
-                  onChange={e => setFormData({ ...formData, followupDate: e.target.value })}
-                />
-              </div>
+              <ReminderScheduleFields
+                compact
+                followupDate={formData.followupDate || ''}
+                followupTime={formData.followupTime || ''}
+                followupLabel={formData.followupLabel || ''}
+                followupImportant={Boolean(formData.followupImportant)}
+                onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+              />
             )}
 
             {/* Department and Data Era Controls */}

@@ -137,6 +137,9 @@ const leadInputSchema = z.object({
   type: z.string().optional().default('Cold'),
   status: z.string().trim().max(100).optional().default('Pending'),
   followupDate: dateOrNull,
+  followupTime: z.string().trim().max(10).optional().nullable().or(z.literal('')),
+  followupLabel: z.string().trim().max(120).optional().nullable().or(z.literal('')),
+  followupImportant: z.boolean().optional(),
   tags: z.array(z.string().trim().max(40)).max(50).optional(),
   socials: socialsSchema,
 }).passthrough();
@@ -149,6 +152,9 @@ const callLogSchema = z.object({
   statusAtTime: z.string().trim().max(60).optional().nullable().or(z.literal('')),
   typeAtTime: z.enum(['Hot', 'Warm', 'Cold', 'Won', 'Lost']).optional().nullable().or(z.literal('')),
   nextFollowup: dateOrNull,
+  followupTime: z.string().trim().max(10).optional().nullable().or(z.literal('')),
+  followupLabel: z.string().trim().max(120).optional().nullable().or(z.literal('')),
+  followupImportant: z.boolean().optional(),
   outcome: z.string().trim().max(200).optional().nullable().or(z.literal('')),
 }).passthrough();
 

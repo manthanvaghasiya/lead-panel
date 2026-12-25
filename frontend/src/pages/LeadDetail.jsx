@@ -1,14 +1,15 @@
 import { useState, useEffect, useMemo, useContext, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { ArrowLeft, Phone, PhoneCall, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User, Lightbulb, Wrench, Check } from 'lucide-react';
+import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User, Lightbulb, Wrench, Check, FileCheck2, BellRing } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildDemoLinksWhatsAppMessage, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
+import ReminderScheduleFields from '../components/ReminderScheduleFields';
 
 const UpdateLeadModal = lazy(() => import('../components/Modals/UpdateLeadModal'));
 
@@ -36,6 +37,9 @@ function LeadDetail() {
     tomorrow.setDate(tomorrow.getDate() + 1);
     return tomorrow.toISOString().split('T')[0];
   });
+  const [followupTime, setFollowupTime] = useState(cachedMatch?.followupTime || '');
+  const [followupLabel, setFollowupLabel] = useState(cachedMatch?.followupLabel || '');
+  const [followupImportant, setFollowupImportant] = useState(Boolean(cachedMatch?.followupImportant));
   const [editingLogId, setEditingLogId] = useState(null);
 
   // Advanced Log Filters
@@ -311,6 +315,9 @@ function LeadDetail() {
         tomorrow.setDate(tomorrow.getDate() + 1);
         setNextFollowup(tomorrow.toISOString().split('T')[0]);
       }
+      setFollowupTime(data.followupTime || '');
+      setFollowupLabel(data.followupLabel || '');
+      setFollowupImportant(Boolean(data.followupImportant));
 
       setLoading(false);
 
@@ -469,6 +476,9 @@ function LeadDetail() {
     } else {
       setNextFollowup('');
     }
+    setFollowupTime(log.followupTime || '');
+    setFollowupLabel(log.followupLabel || '');
+    setFollowupImportant(Boolean(log.followupImportant));
     document.getElementById('log-form-container')?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -476,6 +486,9 @@ function LeadDetail() {
     setEditingLogId(null);
     setNote('');
     setNextFollowup('');
+    setFollowupTime('');
+    setFollowupLabel('');
+    setFollowupImportant(false);
     setLogType(lead.type || 'Cold');
     setLogStatus(lead.status || 'Pending');
   };
@@ -1179,6 +1192,67 @@ function LeadDetail() {
                   </div>
                 </div>
 
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                      1-Tap Follow-Up & Proposal:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSendCustomWhatsApp(buildDemoLinksWhatsAppMessage(lead))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors"
+                    >
+                      <FaWhatsapp size={12} /> Demo Links
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendCustomWhatsApp(buildGentleNudgeWhatsAppMessage(lead))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition-colors"
+                    >
+                      <Clock size={11} /> 24h Nudge
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendCustomWhatsApp(buildPostCallSummaryWhatsAppMessage(lead))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 text-[11px] font-bold transition-colors"
+                    >
+                      <PhoneCall size={11} /> After-Call Recap
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendCustomWhatsApp(buildMiniProposalWhatsAppMessage(lead))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-xs transition-colors"
+                    >
+                      <FileCheck2 size={12} /> Send Proposal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(buildMiniProposalWhatsAppMessage(lead));
+                        alert('Webiox Mini-Proposal copied to clipboard!');
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold transition-colors"
+                      title="Copy Mini-Proposal text"
+                    >
+                      <Copy size={11} /> Copy Quote
+                    </button>
+                  </div>
+                  {lead.followupDate && (
+                    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border ${
+                      lead.followupImportant
+                        ? 'bg-amber-100 text-amber-900 border-amber-300'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}>
+                      {lead.followupImportant ? <BellRing size={11} className="text-amber-700" /> : <Calendar size={11} className="text-indigo-500" />}
+                      <span>
+                        Next: {new Date(lead.followupDate).toLocaleDateString()}
+                        {lead.followupTime ? ` ${formatReminderTimeDisplay(lead.followupTime)}` : ''}
+                        {lead.followupLabel ? ` (${lead.followupLabel})` : ''}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
                 {/* Full Call Script with Language Tabs */}
                 <div className="bg-slate-900 text-slate-100 rounded-xl p-4 border border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -1610,29 +1684,43 @@ function LeadDetail() {
                     </select>
                   </div>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Set Next Follow-up</label>
-                  <input 
-                    type="date" 
-                    className="w-full border border-slate-200 rounded-md p-2 text-sm bg-white focus:outline-none focus:border-primary" 
-                    value={nextFollowup}
-                    onChange={e => setNextFollowup(e.target.value)}
-                  />
-                </div>
+                <ReminderScheduleFields
+                  followupDate={nextFollowup}
+                  followupTime={followupTime}
+                  followupLabel={followupLabel}
+                  followupImportant={followupImportant}
+                  onChange={(patch) => {
+                    if (patch.followupDate !== undefined) setNextFollowup(patch.followupDate);
+                    if (patch.followupTime !== undefined) setFollowupTime(patch.followupTime);
+                    if (patch.followupLabel !== undefined) setFollowupLabel(patch.followupLabel);
+                    if (patch.followupImportant !== undefined) setFollowupImportant(Boolean(patch.followupImportant));
+                  }}
+                />
                 <div className="flex flex-col gap-2 mt-2">
                   <button type="submit" disabled={savingLog} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium shadow-sm transition-colors text-sm disabled:opacity-50">
                     {savingLog ? 'Saving...' : editingLogId ? 'Update Interaction' : 'Save Interaction'}
                   </button>
                   {!editingLogId && nextLeadCandidate && (
-                    <button
-                      type="button"
-                      disabled={savingLog || !note.trim()}
-                      onClick={(e) => handleCallLogSubmit(e, true)}
-                      className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold shadow-sm transition-colors text-sm flex items-center justify-center gap-1.5 disabled:opacity-50"
-                    >
-                      <span>Save & Next Lead</span>
-                      <ArrowRight size={15} />
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={savingLog || !note.trim()}
+                        onClick={(e) => handleCallLogSubmit(e, true)}
+                        className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold shadow-sm transition-colors text-sm flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      >
+                        <span>Save & Next Lead</span>
+                        <ArrowRight size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingLog}
+                        onClick={handleQuickNoAnswerNext}
+                        className="w-full py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg font-semibold shadow-xs transition-colors text-xs sm:text-sm flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      >
+                        <PhoneMissed size={14} />
+                        <span>No Answer → Next</span>
+                      </button>
+                    </div>
                   )}
                 </div>
                 {editingLogId && (
@@ -1710,21 +1798,58 @@ function LeadDetail() {
     </div>
   );
 
+  async function handleQuickNoAnswerNext() {
+    if (savingLog || !nextLeadCandidate) return;
+    setSavingLog(true);
+    try {
+      const nextId = String(nextLeadCandidate._id || nextLeadCandidate.id);
+      const retryDate = getOffsetDateStr(1);
+      const keepStatus = lead.status && lead.status !== 'New' ? lead.status : 'Pending';
+      await addCallLog(id, {
+        note: "Called — Didn't pick up, scheduled retry tomorrow.",
+        typeAtTime: lead.type || 'Cold',
+        statusAtTime: keepStatus,
+        nextFollowup: retryDate,
+        followupTime: followupTime || '10:00',
+        followupLabel: followupLabel || 'Retry Call',
+        followupImportant: Boolean(followupImportant),
+      });
+      navigate(`/leads/${nextId}`);
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.message || 'Error logging attempt.');
+    } finally {
+      setSavingLog(false);
+    }
+  }
+
   async function handleCallLogSubmit(e, advanceToNext = false) {
     if (e && e.preventDefault) e.preventDefault();
     if (!note) return;
     setSavingLog(true);
     try {
+      const payload = {
+        note,
+        typeAtTime: logType,
+        statusAtTime: logStatus,
+        nextFollowup,
+        followupTime: nextFollowup ? followupTime : '',
+        followupLabel: nextFollowup ? followupLabel : '',
+        followupImportant: nextFollowup ? Boolean(followupImportant) : false,
+      };
       if (editingLogId) {
-        const { data } = await updateCallLog(id, editingLogId, { note, typeAtTime: logType, statusAtTime: logStatus, nextFollowup });
+        const { data } = await updateCallLog(id, editingLogId, payload);
         setLead(data);
         cancelEditLog();
       } else {
         const nextId = advanceToNext && nextLeadCandidate ? String(nextLeadCandidate._id || nextLeadCandidate.id) : null;
-        const { data } = await addCallLog(id, { note, typeAtTime: logType, statusAtTime: logStatus, nextFollowup });
+        const { data } = await addCallLog(id, payload);
         setLead(data);
         setNote('');
         setNextFollowup('');
+        setFollowupTime('');
+        setFollowupLabel('');
+        setFollowupImportant(false);
         if (nextId) {
           navigate(`/leads/${nextId}`);
         }

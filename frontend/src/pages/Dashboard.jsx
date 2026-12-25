@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { Users, PhoneCall, CheckCircle, TrendingUp, AlertCircle, Clock, ArrowRight, Activity, MessageSquare, Phone, ChevronRight, Target } from 'lucide-react';
+import { Users, PhoneCall, CheckCircle, TrendingUp, AlertCircle, Clock, ArrowRight, Activity, MessageSquare, Phone, ChevronRight, Target, MessageSquarePlus, BellRing, Flame } from 'lucide-react';
 import { getLeads, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { getLeadId } from './LeadsList';
-import { buildWhatsAppUrl, getLeadWhatsAppMessage, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
+import { getLeadId, AddCallLogModal } from './LeadsList';
+import { buildWhatsAppUrl, getLeadWhatsAppMessage, shouldShowDeptBadge, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area } from 'recharts';
 
@@ -15,6 +15,7 @@ function Dashboard() {
   const [loading, setLoading] = useState(() => !getCachedLeads());
   const [actionTab, setActionTab] = useState('due');
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
+  const [logModalLead, setLogModalLead] = useState(null);
 
   useScrollRestore('main-scroll-container', loading);
 
@@ -107,7 +108,40 @@ function Dashboard() {
     const techCount = safeLeads.filter(l => l.department === 'tech').length;
     const mktCount = safeLeads.filter(l => l.department === 'marketing').length;
 
-    return { total, hot, warm, cold, won, winRate, overdue, todayList, dueActionList, newToCallList, trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount };
+    // Today's Scorecard (Calls logged today, WhatsApp sent today, Follow-ups cleared, Important reminders)
+    const todayStart = new Date(today);
+    const tomorrowStart = new Date(today);
+    tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+    const isTodayDate = (val) => {
+      if (!val) return false;
+      const d = new Date(val);
+      return !isNaN(d.getTime()) && d >= todayStart && d < tomorrowStart;
+    };
+
+    let callsToday = 0;
+    let whatsappToday = 0;
+    let clearedToday = 0;
+    let wonToday = 0;
+    safeLeads.forEach((l) => {
+      if (isTodayDate(l.lastFollowupCompletedDate)) clearedToday += 1;
+      if (l.status === 'Won' && isTodayDate(l.updatedAt)) wonToday += 1;
+      if (Array.isArray(l.callLogs)) {
+        l.callLogs.forEach((log) => {
+          if (!isTodayDate(log?.date)) return;
+          callsToday += 1;
+          if (/whatsapp|demo|pitch|details|sent/i.test(log?.note || '')) {
+            whatsappToday += 1;
+          }
+        });
+      }
+    });
+    const importantReminders = followUps.filter((l) => l.followupImportant);
+
+    return {
+      total, hot, warm, cold, won, winRate, overdue, todayList, dueActionList, newToCallList,
+      trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount,
+      todayScorecard: { callsToday, whatsappToday, clearedToday, wonToday, freshRemaining: newLeadsCount, importantCount: importantReminders.length },
+    };
   }, [leads]);
 
   if (loading) {
@@ -121,8 +155,9 @@ function Dashboard() {
     );
   }
 
-  const { total, hot, warm, cold, won, winRate, overdue, todayList, dueActionList, newToCallList, trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount } = stats;
+  const { total, hot, warm, cold, won, winRate, overdue, todayList, dueActionList, newToCallList, trendData, pipelineData, recentLeads, oldDataCount, newLeadsCount, techCount, mktCount, todayScorecard } = stats;
   const activeActionList = (actionTab === 'new' ? newToCallList : dueActionList).slice(0, 15);
+  const dailyGoalPct = Math.min(100, Math.round((todayScorecard.callsToday / 30) * 100));
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-6 pb-12">
@@ -140,6 +175,59 @@ function Dashboard() {
           <Link to="/leads" className="px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-semibold hover:bg-slate-800 transition-colors shadow-sm">
             + New Lead
           </Link>
+        </div>
+      </div>
+
+      {/* 1.2 TODAY'S SCORECARD & TARGET TRACKER */}
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md border border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
+              <Flame size={17} className="text-amber-400" />
+              Today's Calling & Outreach Scorecard
+            </h2>
+            <p className="text-xs text-slate-300 mt-0.5">
+              Daily goal: 30 calls / pitches • <span className="text-emerald-300 font-semibold">{todayScorecard.freshRemaining} fresh leads</span> ready to dial
+            </p>
+          </div>
+          {newToCallList.length > 0 && (
+            <Link
+              to={`/leads/${getLeadId(newToCallList[0])}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shadow-sm transition-colors"
+            >
+              <PhoneCall size={14} /> Start Calling Now
+            </Link>
+          )}
+        </div>
+
+        <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden mb-4">
+          <div
+            className="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-400 rounded-full transition-all duration-500"
+            style={{ width: `${dailyGoalPct}%` }}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5">
+            <span className="text-[10px] uppercase tracking-wider text-slate-300 font-bold">Activity Today</span>
+            <p className="text-xl font-black text-white mt-0.5">{todayScorecard.callsToday} <span className="text-xs font-normal text-slate-400">/ 30</span></p>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5">
+            <span className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">WhatsApp Pitched</span>
+            <p className="text-xl font-black text-emerald-300 mt-0.5">{todayScorecard.whatsappToday}</p>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5">
+            <span className="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Cleared Today</span>
+            <p className="text-xl font-black text-cyan-300 mt-0.5">{todayScorecard.clearedToday}</p>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5">
+            <span className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">Important Alarms</span>
+            <p className="text-xl font-black text-amber-300 mt-0.5">{todayScorecard.importantCount}</p>
+          </div>
+          <div className="col-span-2 sm:col-span-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2.5">
+            <span className="text-[10px] uppercase tracking-wider text-indigo-300 font-bold">Won Today</span>
+            <p className="text-xl font-black text-indigo-200 mt-0.5">{todayScorecard.wonToday}</p>
+          </div>
         </div>
       </div>
 
@@ -366,11 +454,20 @@ function Dashboard() {
                           {lead.name.charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <Link to={`/leads/${getLeadId(lead)}`} className="text-base font-bold text-slate-900 hover:text-indigo-600 truncate block transition-colors">
-                            {lead.name}
-                          </Link>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Link to={`/leads/${getLeadId(lead)}`} className="text-base font-bold text-slate-900 hover:text-indigo-600 truncate transition-colors">
+                              {lead.name}
+                            </Link>
+                            {lead.followupImportant && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold">
+                                <BellRing size={10} />
+                                {lead.followupTime ? formatReminderTimeDisplay(lead.followupTime) : 'Alarm'}
+                              </span>
+                            )}
+                          </div>
                           <div className="text-sm text-slate-500 mt-0.5 truncate">
                             {getCleanOwnerName(lead.ownerName) ? `${getCleanOwnerName(lead.ownerName)} • ` : ''}{lead.mobile}
+                            {lead.followupLabel ? ` • ${lead.followupLabel}` : ''}
                           </div>
                           {lead.callLogs?.length > 0 && (
                             <div className="text-xs text-slate-400 mt-1.5 truncate max-w-[250px] md:max-w-sm flex items-center gap-1.5">
@@ -381,9 +478,9 @@ function Dashboard() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:self-center w-full sm:w-auto pl-2 sm:pl-0">
-                        <a href={`tel:${lead.mobile}`} onClick={(e) => e.stopPropagation()} className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call">
-                          <Phone size={17} />
+                      <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:self-center w-full sm:w-auto pl-2 sm:pl-0">
+                        <a href={`tel:${lead.mobile}`} onClick={(e) => e.stopPropagation()} className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call">
+                          <Phone size={16} />
                           <span className="sm:hidden">Call</span>
                         </a>
                         <a
@@ -399,12 +496,24 @@ function Dashboard() {
                             }
                             setWhatsappToastLead(lead);
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
                           title="WhatsApp"
                         >
-                          <svg className="w-[17px] h-[17px]" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.391.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824zm-3.423-14.416c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm.029 18.88c-1.161 0-2.305-.292-3.318-.844l-3.677.964.984-3.595c-.607-1.052-.927-2.246-.926-3.468.001-3.825 3.113-6.937 6.937-6.937 3.825 0 6.938 3.112 6.938 6.937 0 3.825-3.113 6.938-6.938 6.938z"/></svg>
+                          <svg className="w-[16px] h-[16px]" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.391.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824zm-3.423-14.416c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm.029 18.88c-1.161 0-2.305-.292-3.318-.844l-3.677.964.984-3.595c-.607-1.052-.927-2.246-.926-3.468.001-3.825 3.113-6.937 6.937-6.937 3.825 0 6.938 3.112 6.938 6.937 0 3.825-3.113 6.938-6.938 6.938z"/></svg>
                           <span className="sm:hidden">WhatsApp</span>
                         </a>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLogModalLead(lead);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
+                          title="Log Call / Set Alarm"
+                        >
+                          <MessageSquarePlus size={16} />
+                          <span className="sm:hidden">Log</span>
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -489,6 +598,21 @@ function Dashboard() {
         </div>
 
       </div>
+
+      {logModalLead && (
+        <AddCallLogModal
+          lead={logModalLead}
+          onClose={() => setLogModalLead(null)}
+          onSuccess={(updatedLead) => {
+            setLogModalLead(null);
+            if (updatedLead) {
+              setLeads(prev => prev.map(l => getLeadId(l) === getLeadId(updatedLead) ? updatedLead : l));
+            } else {
+              fetchLeads();
+            }
+          }}
+        />
+      )}
 
       <WhatsAppAutoLogToast
         lead={whatsappToastLead}

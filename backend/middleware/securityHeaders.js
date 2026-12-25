@@ -16,6 +16,9 @@ const cors = require('cors');
 // Whitelisted CORS domains
 const ALLOWED_ORIGINS = [
   'https://leads.webiox.tech',
+  'https://localhost',
+  'capacitor://localhost',
+  'http://localhost',
   'http://localhost:5173',
   'http://localhost:3000',
   'http://localhost:5000',
@@ -68,6 +71,8 @@ const configuredHelmet = helmet({
         "'self'",
         'https://leads.webiox.tech',
         'https://*.vercel.app',
+        'https://localhost',
+        'capacitor://localhost',
         'http://localhost:5000',
         'http://localhost:5173',
       ],

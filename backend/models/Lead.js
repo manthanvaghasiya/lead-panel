@@ -19,6 +19,9 @@ const callLogSchema = new mongoose.Schema({
   statusAtTime: { type: String, maxlength: 60 },
   typeAtTime: { type: String, enum: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'] },
   nextFollowup: { type: Date },
+  followupTime: { type: String, trim: true, maxlength: 10 },
+  followupLabel: { type: String, trim: true, maxlength: 120 },
+  followupImportant: { type: Boolean, default: false },
   outcome: { type: String, maxlength: 200 }
 });
 
@@ -41,6 +44,9 @@ const leadSchema = new mongoose.Schema({
   type: { type: String, default: 'Cold', index: true },
   status: { type: String, default: 'Pending', index: true, maxlength: 100 },
   followupDate: { type: Date, index: true },
+  followupTime: { type: String, trim: true, default: '', maxlength: 10 },
+  followupLabel: { type: String, trim: true, default: '', maxlength: 120 },
+  followupImportant: { type: Boolean, default: false },
   lastFollowupCompletedDate: { type: Date },
   callLogs: [callLogSchema],
   tags: [{ type: String, maxlength: 40 }],

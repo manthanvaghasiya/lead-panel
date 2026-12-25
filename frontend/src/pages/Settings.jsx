@@ -2,7 +2,16 @@ import React, { useState, useEffect, useContext } from 'react';
 import { getSettings, updateSettings } from '../api/apiClient';
 import { AuthContext } from '../context/AuthContext';
 import { DEFAULT_PORTFOLIO_LIBRARY, setCachedPortfolioLibrary } from '../utils/portfolioLibrary';
-import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound, Globe, ExternalLink } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound, Globe, ExternalLink, BellRing, Volume2 } from 'lucide-react';
+import {
+  getAlarmSettings,
+  saveAlarmSettings,
+  getNotificationPermissionStatus,
+  requestRealNotificationPermission,
+  triggerImmediateReminderNotification,
+  playShortAlarmSound,
+  isNativeCapacitor,
+} from '../utils/notificationAlarmService';
 
 function Settings() {
   const { user } = useContext(AuthContext);
@@ -13,6 +22,23 @@ function Settings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [alarmSettings, setAlarmSettings] = useState(() => getAlarmSettings());
+  const [notifPermission, setNotifPermission] = useState(() => getNotificationPermissionStatus());
+
+  const handleToggleAlarmSetting = (patch) => {
+    const updated = saveAlarmSettings(patch);
+    setAlarmSettings(updated);
+  };
+
+  const handleEnableNotificationsAndTest = async () => {
+    const perm = await requestRealNotificationPermission();
+    setNotifPermission(perm);
+    await triggerImmediateReminderNotification(
+      '🔔 Webiox Test Alarm & Notification',
+      'Sample 10:00 AM Call / Monday Meeting reminder alert is working!',
+      { important: true }
+    );
+  };
 
   useEffect(() => {
     fetchSettings();
@@ -229,6 +255,74 @@ function Settings() {
             />
           </div>
         )}
+      </div>
+
+      {/* Real Notifications & Short Alarm Card */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <BellRing size={18} className="text-amber-500" />
+              Real Notifications & Important Call Alarm
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Plays a short alarm chime and fires a real alert for scheduled calls (e.g. 10am Call, Monday Meeting).
+            </p>
+          </div>
+          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+            notifPermission === 'granted' || notifPermission === 'native'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-amber-50 text-amber-800 border-amber-200'
+          }`}>
+            {isNativeCapacitor()
+              ? 'Android Capacitor Native'
+              : notifPermission === 'granted'
+              ? 'Alerts Enabled'
+              : 'Permission Needed'}
+          </span>
+        </div>
+        <div className="p-4 sm:p-6 flex flex-col gap-3">
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <div>
+              <span className="text-sm font-bold text-slate-800">Enable Scheduled Reminder Popups</span>
+              <p className="text-xs text-slate-500">Show urgent popup cards when a lead follow-up time arrives</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={alarmSettings.enabled}
+              onChange={(e) => handleToggleAlarmSetting({ enabled: e.target.checked })}
+              className="w-5 h-5 accent-indigo-600"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <div>
+              <span className="text-sm font-bold text-slate-800">Play Short Alarm Sound on Due Calls</span>
+              <p className="text-xs text-slate-500">Rings a 3-second chime & vibrates on phone for Important Reminders</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={alarmSettings.alarmSoundEnabled}
+              onChange={(e) => handleToggleAlarmSetting({ alarmSoundEnabled: e.target.checked })}
+              className="w-5 h-5 accent-amber-500"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleEnableNotificationsAndTest}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              <BellRing size={14} /> Enable Alerts & Send Test Notification
+            </button>
+            <button
+              type="button"
+              onClick={() => playShortAlarmSound()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition-colors"
+            >
+              <Volume2 size={14} /> Test Short Alarm Sound
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Portfolio & Demo Links Library Card */}

@@ -1,11 +1,12 @@
-import { useState, useRef, useMemo, useContext } from 'react';
+import { useState, useRef, useMemo, useContext, useEffect } from 'react';
 import {
   Upload, Download, FileSpreadsheet, Check, AlertTriangle, ArrowRight,
   X, Calendar, Filter, Clipboard, Sparkles, ChevronDown, ExternalLink
 } from 'lucide-react';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
-import { bulkImportLeads, getLeads } from '../api/apiClient';
+import { bulkImportLeads, getLeads, getCachedLeads } from '../api/apiClient';
+import { extractMobileNumbers, normalizeSinglePhoneDigits } from '../utils/contactUtils';
 import { AuthContext } from '../context/AuthContext';
 import LeadOriginField from '../components/LeadOriginField';
 import BulkImageImport from './BulkImageImport';
@@ -72,6 +73,16 @@ function ImportExport() {
 
   const [importing, setImporting] = useState(false);
   const [results, setResults] = useState(null);
+  const [existingLeads, setExistingLeads] = useState(() => getCachedLeads() || []);
+
+  useEffect(() => {
+    getLeads()
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : (res.data?.leads || []);
+        setExistingLeads(list);
+      })
+      .catch(() => {});
+  }, []);
 
   // Export states
   const [exporting, setExporting] = useState(false);
@@ -247,6 +258,28 @@ function ImportExport() {
   }, [parsedRows, mapping, importOptions]);
 
   const capturedCoverage = useMemo(() => getCapturedFieldCoverage(transformedLeads), [transformedLeads]);
+
+  const existingMobileMap = useMemo(() => {
+    const map = new Map();
+    (existingLeads || []).forEach((lead) => {
+      extractMobileNumbers(lead?.mobile).forEach((digits) => {
+        if (!map.has(digits)) map.set(digits, lead);
+      });
+    });
+    return map;
+  }, [existingLeads]);
+
+  const duplicateCountInPreview = useMemo(() => {
+    let count = 0;
+    const seen = new Set();
+    transformedLeads.forEach((item) => {
+      const norm = normalizeSinglePhoneDigits(item?.mobile);
+      if (!norm) return;
+      if (existingMobileMap.has(norm) || seen.has(norm)) count += 1;
+      seen.add(norm);
+    });
+    return count;
+  }, [transformedLeads, existingMobileMap]);
 
   const handleImport = async () => {
     const missing = requiredFields.filter((f) => !mapping[f]);
@@ -485,6 +518,11 @@ function ImportExport() {
                         </div>
                         <p className="text-xs text-slate-600 mt-0.5">
                           <strong>{transformedLeads.length}</strong> valid leads captured out of <strong>{parsedRows.length}</strong> rows
+                          {duplicateCountInPreview > 0 && (
+                            <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                              <AlertTriangle size={11} /> {duplicateCountInPreview} already in CRM (will skip safely)
+                            </span>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -616,11 +654,19 @@ function ImportExport() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 bg-white">
-                            {transformedLeads.map((item, idx) => (
-                              <tr key={idx} className="group hover:bg-slate-50 align-top">
-                                <td className="p-2.5 text-slate-400 font-mono sticky left-0 bg-white group-hover:bg-slate-50 z-10">{idx + 1}</td>
-                                <td className="p-2.5 font-bold text-slate-900 sticky left-10 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-100 max-w-[210px]">
+                            {transformedLeads.map((item, idx) => {
+                              const normMobile = normalizeSinglePhoneDigits(item?.mobile);
+                              const existingMatch = normMobile ? existingMobileMap.get(normMobile) : null;
+                              return (
+                              <tr key={idx} className={`group align-top ${existingMatch ? 'bg-amber-50/70 hover:bg-amber-100/60' : 'hover:bg-slate-50'}`}>
+                                <td className={`p-2.5 text-slate-400 font-mono sticky left-0 z-10 ${existingMatch ? 'bg-amber-50 group-hover:bg-amber-100/60' : 'bg-white group-hover:bg-slate-50'}`}>{idx + 1}</td>
+                                <td className={`p-2.5 font-bold text-slate-900 sticky left-10 z-10 border-r border-slate-100 max-w-[210px] ${existingMatch ? 'bg-amber-50 group-hover:bg-amber-100/60' : 'bg-white group-hover:bg-slate-50'}`}>
                                   <div className="line-clamp-2">{item.name}</div>
+                                  {existingMatch && (
+                                    <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200/80 text-amber-900 border border-amber-300">
+                                      <AlertTriangle size={10} /> Already in CRM ({existingMatch.status || 'Active'})
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="p-2.5 whitespace-nowrap">
                                   <span
@@ -729,7 +775,8 @@ function ImportExport() {
                                   <div className="text-[10px] text-slate-400">{item.source}</div>
                                 </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

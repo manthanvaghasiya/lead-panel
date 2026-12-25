@@ -97,6 +97,34 @@ function Analytics() {
     };
   }).filter(d => d.count > 0);
 
+  // --- Category Conversion & Cities Breakdown ---
+  const catMap = {};
+  const cityMap = {};
+  safeLeads.forEach((l) => {
+    const cat = (l.businessType || 'Uncategorized').trim();
+    if (!catMap[cat]) catMap[cat] = { name: cat, total: 0, hot: 0, won: 0, engaged: 0 };
+    catMap[cat].total += 1;
+    if (l.type === 'Hot') catMap[cat].hot += 1;
+    if (l.status === 'Won') catMap[cat].won += 1;
+    if ((l.callLogs?.length || 0) > 0 || ['Contacted', 'Send Detail', 'Follow-up Letter', 'In Process', 'Won'].includes(l.status)) {
+      catMap[cat].engaged += 1;
+    }
+
+    const city = (l.city || 'Unknown').trim();
+    if (!cityMap[city]) cityMap[city] = { name: city, total: 0, hot: 0, won: 0 };
+    cityMap[city].total += 1;
+    if (l.type === 'Hot') cityMap[city].hot += 1;
+    if (l.status === 'Won') cityMap[city].won += 1;
+  });
+
+  const categoryPerformance = Object.values(catMap)
+    .sort((a, b) => b.won - a.won || b.hot - a.hot || b.total - a.total)
+    .slice(0, 8);
+
+  const cityPerformance = Object.values(cityMap)
+    .sort((a, b) => b.won - a.won || b.total - a.total)
+    .slice(0, 8);
+
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-8 pb-12">
       
@@ -322,6 +350,61 @@ function Analytics() {
           </div>
         </div>
       )}
+
+      {/* Category & City Performance Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6">
+          <h3 className="text-lg font-bold text-slate-800 mb-4">Top Business Categories</h3>
+          <div className="space-y-3">
+            {categoryPerformance.map((cat) => {
+              const hotRate = cat.total > 0 ? Math.round(((cat.hot + cat.won) / cat.total) * 100) : 0;
+              return (
+                <div key={cat.name} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">{cat.name}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {cat.total} leads • {cat.engaged} contacted
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                      {cat.hot} Hot
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {cat.won} Won ({hotRate}%)
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+            {categoryPerformance.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No category data yet</p>}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6">
+          <h3 className="text-lg font-bold text-slate-800 mb-4">Top Performing Cities</h3>
+          <div className="space-y-3">
+            {cityPerformance.map((c) => {
+              const maxCity = Math.max(...cityPerformance.map(x => x.total), 1);
+              const widthPct = Math.round((c.total / maxCity) * 100);
+              return (
+                <div key={c.name} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800 truncate">{c.name}</span>
+                    <span className="text-slate-500 font-semibold">
+                      {c.total} leads • <span className="text-rose-600">{c.hot} Hot</span> • <span className="text-emerald-600">{c.won} Won</span>
+                    </span>
+                  </div>
+                  <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-indigo-500 to-cyan-500 rounded-full" style={{ width: `${widthPct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+            {cityPerformance.length === 0 && <p className="text-sm text-slate-400 text-center py-6">No city data yet</p>}
+          </div>
+        </div>
+      </div>
 
     </div>
   );

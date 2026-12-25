@@ -301,6 +301,9 @@ router.post('/', async (req, res) => {
         statusAtTime: validData.status || 'Follow-up Letter',
         typeAtTime: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(validData.type) ? validData.type : 'Cold',
         nextFollowup: validData.followupDate || null,
+        followupTime: validData.followupTime || '',
+        followupLabel: validData.followupLabel || '',
+        followupImportant: Boolean(validData.followupImportant),
         outcome: outcomeStr.substring(0, 200),
         date: new Date(),
       });
@@ -381,14 +384,22 @@ router.patch('/:id', async (req, res) => {
       }
     }
 
-    // Apply followupDate safely
+    // Apply followupDate and reminder metadata safely
     if (updates.followupDate !== undefined) {
       setFields.followupDate = updates.followupDate || null;
+      if (!updates.followupDate) {
+        setFields.followupTime = '';
+        setFields.followupLabel = '';
+        setFields.followupImportant = false;
+      }
     }
+    if (updates.followupTime !== undefined) setFields.followupTime = updates.followupTime || '';
+    if (updates.followupLabel !== undefined) setFields.followupLabel = updates.followupLabel || '';
+    if (updates.followupImportant !== undefined) setFields.followupImportant = Boolean(updates.followupImportant);
 
     // Apply other safe fields
     Object.keys(updates).forEach(key => {
-      if (key !== 'mobile' && key !== '_id' && key !== 'department' && key !== 'isOldData' && key !== 'socials' && key !== 'followupDate' && key !== 'callLogs') {
+      if (key !== 'mobile' && key !== '_id' && key !== 'department' && key !== 'isOldData' && key !== 'socials' && key !== 'followupDate' && key !== 'followupTime' && key !== 'followupLabel' && key !== 'followupImportant' && key !== 'callLogs') {
         setFields[key] = updates[key];
       }
     });
@@ -620,6 +631,9 @@ router.post('/:id/call-logs', async (req, res) => {
       _id: new mongoose.Types.ObjectId(),
       note: validation.data.note,
       nextFollowup: validation.data.nextFollowup || null,
+      followupTime: validation.data.followupTime || '',
+      followupLabel: validation.data.followupLabel || '',
+      followupImportant: Boolean(validation.data.followupImportant),
       outcome: validation.data.outcome || '',
       date: new Date(),
     };
@@ -632,9 +646,15 @@ router.post('/:id/call-logs', async (req, res) => {
 
     if (validation.data.nextFollowup) {
       setFields.followupDate = validation.data.nextFollowup;
+      setFields.followupTime = validation.data.followupTime || '';
+      setFields.followupLabel = validation.data.followupLabel || '';
+      setFields.followupImportant = Boolean(validation.data.followupImportant);
       setFields.lastFollowupCompletedDate = null;
     } else {
       setFields.followupDate = null;
+      setFields.followupTime = '';
+      setFields.followupLabel = '';
+      setFields.followupImportant = false;
       setFields.lastFollowupCompletedDate = new Date();
     }
 
@@ -666,7 +686,7 @@ router.post('/:id/call-logs', async (req, res) => {
 router.put('/:id/call-logs/:logId', async (req, res) => {
   try {
     const departmentFilter = getDepartmentFilter(req);
-    const { note, typeAtTime, statusAtTime, nextFollowup, outcome } = req.body;
+    const { note, typeAtTime, statusAtTime, nextFollowup, followupTime, followupLabel, followupImportant, outcome } = req.body;
     const setFields = {};
 
     if (note !== undefined) setFields['callLogs.$.note'] = String(note).substring(0, 1000);
@@ -683,6 +703,26 @@ router.put('/:id/call-logs/:logId', async (req, res) => {
       const validDate = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : null;
       setFields['callLogs.$.nextFollowup'] = validDate;
       setFields.followupDate = validDate;
+      if (!validDate) {
+        setFields.followupTime = '';
+        setFields.followupLabel = '';
+        setFields.followupImportant = false;
+      }
+    }
+    if (followupTime !== undefined) {
+      const cleanTime = String(followupTime || '').trim().substring(0, 10);
+      setFields['callLogs.$.followupTime'] = cleanTime;
+      setFields.followupTime = cleanTime;
+    }
+    if (followupLabel !== undefined) {
+      const cleanLabel = String(followupLabel || '').trim().substring(0, 120);
+      setFields['callLogs.$.followupLabel'] = cleanLabel;
+      setFields.followupLabel = cleanLabel;
+    }
+    if (followupImportant !== undefined) {
+      const imp = Boolean(followupImportant);
+      setFields['callLogs.$.followupImportant'] = imp;
+      setFields.followupImportant = imp;
     }
     if (outcome !== undefined) setFields['callLogs.$.outcome'] = String(outcome).substring(0, 200);
 

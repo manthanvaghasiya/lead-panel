@@ -1,9 +1,17 @@
 import axios from 'axios';
+import { Capacitor } from '@capacitor/core';
 import { setCachedPortfolioLibrary } from '../utils/portfolioLibrary';
 
 const getBaseURL = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+  }
+  try {
+    if (Capacitor?.isNativePlatform?.()) {
+      return 'https://leads.webiox.tech/api';
+    }
+  } catch {
+    // ignore Capacitor check outside native runtime
   }
   return import.meta.env.DEV ? 'http://localhost:5000/api' : '/api';
 };
