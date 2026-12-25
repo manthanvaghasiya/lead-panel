@@ -4,7 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User, Lightbulb, Wrench, Check, FileCheck2, BellRing, ScrollText } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
-import { useScrollRestore } from '../hooks/useScrollRestore';
+import { useScrollRestore, saveScrollNow, setLastActiveLeadId } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
@@ -64,7 +64,7 @@ function LeadDetail() {
   const [contactActionType, setContactActionType] = useState(null);
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
 
-  useScrollRestore('main-scroll-container', loading);
+  useScrollRestore('main-scroll-container', loading, id);
 
   const handleAddTag = async (e) => {
     if (e.key === 'Enter' && tagInput.trim()) {
@@ -274,7 +274,7 @@ function LeadDetail() {
 
     let lastFetchAt = Date.now();
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastFetchAt > 30000) {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchAt > 60000) {
         lastFetchAt = Date.now();
         fetchLead(true);
       }
@@ -300,27 +300,28 @@ function LeadDetail() {
 
       // Render lead data immediately to avoid holding user on loading screen
       setLead(data);
-      setLogType(data.type || 'Cold');
-      setLogStatus(data.status || 'Pending');
+      if (!silent) {
+        setLogType(data.type || 'Cold');
+        setLogStatus(data.status || 'Pending');
+        if (data.followupDate) {
+          const d = new Date(data.followupDate);
+          if (!isNaN(d.getTime())) {
+            setNextFollowup(d.toISOString().split('T')[0]);
+          } else {
+            setNextFollowup('');
+          }
+        } else {
+          const tomorrow = new Date();
+          tomorrow.setDate(tomorrow.getDate() + 1);
+          setNextFollowup(tomorrow.toISOString().split('T')[0]);
+        }
+        setFollowupTime(data.followupTime || '');
+        setFollowupLabel(data.followupLabel || '');
+        setFollowupImportant(Boolean(data.followupImportant));
+      }
       if (data.lastAiInsight?.summary) {
         setAiInsight(data.lastAiInsight);
       }
-      
-      if (data.followupDate) {
-        const d = new Date(data.followupDate);
-        if (!isNaN(d.getTime())) {
-          setNextFollowup(d.toISOString().split('T')[0]);
-        } else {
-          setNextFollowup('');
-        }
-      } else {
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        setNextFollowup(tomorrow.toISOString().split('T')[0]);
-      }
-      setFollowupTime(data.followupTime || '');
-      setFollowupLabel(data.followupLabel || '');
-      setFollowupImportant(Boolean(data.followupImportant));
 
       setLoading(false);
 
@@ -365,6 +366,8 @@ function LeadDetail() {
 
   const handleContactClick = (e, type) => {
     e.preventDefault();
+    setLastActiveLeadId(id);
+    saveScrollNow('main-scroll-container');
     const numbers = extractMobileNumbers(lead.mobile);
     if (numbers.length > 1) {
       setContactActionType(type);

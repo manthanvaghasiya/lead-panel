@@ -28,8 +28,11 @@ const apiClient = axios.create({
 // Client-Side Stale-While-Revalidate Cache (Scoped to active auth token)
 // =========================================================================
 const LEADS_CACHE_KEY_PREFIX = 'webiox_leads_cache_v1_';
+const LEADS_FRESH_TTL_MS = 25000;
+const LEAD_DETAIL_FRESH_TTL_MS = 20000;
 let memoryLeadsCache = { scope: null, data: null, updatedAt: 0 };
 const leadByIdCache = new Map();
+const leadByIdFetchedAt = new Map();
 let inFlightLeadsReq = null;
 const inFlightLeadById = new Map();
 
@@ -41,6 +44,7 @@ function getTokenScope() {
 export function clearApiCaches() {
   memoryLeadsCache = { scope: null, data: null, updatedAt: 0 };
   leadByIdCache.clear();
+  leadByIdFetchedAt.clear();
   inFlightLeadsReq = null;
   inFlightLeadById.clear();
   try {
@@ -83,7 +87,9 @@ export function setCachedLeads(leadsArray) {
 
 function patchLeadInCache(updatedLead) {
   if (!updatedLead || !updatedLead._id) return;
-  leadByIdCache.set(`${getTokenScope()}:${updatedLead._id}`, updatedLead);
+  const key = `${getTokenScope()}:${updatedLead._id}`;
+  leadByIdCache.set(key, updatedLead);
+  leadByIdFetchedAt.set(key, Date.now());
   const current = getCachedLeads();
   if (!current) return;
   const idx = current.findIndex(l => l._id === updatedLead._id);
@@ -96,7 +102,9 @@ function patchLeadInCache(updatedLead) {
 
 function prependLeadInCache(newLead) {
   if (!newLead || !newLead._id) return;
-  leadByIdCache.set(`${getTokenScope()}:${newLead._id}`, newLead);
+  const key = `${getTokenScope()}:${newLead._id}`;
+  leadByIdCache.set(key, newLead);
+  leadByIdFetchedAt.set(key, Date.now());
   const current = getCachedLeads();
   if (!current) return;
   setCachedLeads([newLead, ...current.filter(l => l._id !== newLead._id)]);
@@ -104,7 +112,9 @@ function prependLeadInCache(newLead) {
 
 function removeLeadFromCache(leadId) {
   if (!leadId) return;
-  leadByIdCache.delete(`${getTokenScope()}:${leadId}`);
+  const key = `${getTokenScope()}:${leadId}`;
+  leadByIdCache.delete(key);
+  leadByIdFetchedAt.delete(key);
   const current = getCachedLeads();
   if (!current) return;
   setCachedLeads(current.filter(l => l._id !== leadId));
@@ -163,8 +173,17 @@ apiClient.interceptors.response.use(
 );
 
 
-export const getLeads = () => {
+export const getLeads = ({ force = false } = {}) => {
   const scope = getTokenScope();
+  const cached = getCachedLeads();
+  if (
+    !force &&
+    Array.isArray(cached) &&
+    memoryLeadsCache.scope === scope &&
+    Date.now() - (memoryLeadsCache.updatedAt || 0) < LEADS_FRESH_TTL_MS
+  ) {
+    return Promise.resolve({ data: cached, fromCache: true });
+  }
   if (inFlightLeadsReq && inFlightLeadsReq.scope === scope) {
     return inFlightLeadsReq.promise;
   }
@@ -181,15 +200,21 @@ export const getLeads = () => {
   return promise;
 };
 
-export const getLead = (id) => {
+export const getLead = (id, { force = false } = {}) => {
   const scope = getTokenScope();
   const cacheKey = `${scope}:${id}`;
+  const cached = leadByIdCache.get(cacheKey);
+  const lastFetched = leadByIdFetchedAt.get(cacheKey) || 0;
+  if (!force && cached && Date.now() - lastFetched < LEAD_DETAIL_FRESH_TTL_MS) {
+    return Promise.resolve({ data: cached, fromCache: true });
+  }
   if (inFlightLeadById.has(cacheKey)) {
     return inFlightLeadById.get(cacheKey);
   }
   const promise = apiClient.get(`/leads/${id}`).then((res) => {
     if (res.data?._id) {
       leadByIdCache.set(cacheKey, res.data);
+      leadByIdFetchedAt.set(cacheKey, Date.now());
       patchLeadInCache(res.data);
     }
     return res;

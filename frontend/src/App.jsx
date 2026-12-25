@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigationType, Navigate } from 'react-router-dom';
 import { LayoutDashboard, List, Calendar, FileDown, PieChart, LogOut, Settings as SettingsIcon, Images, LayoutGrid, Zap, Building2, MessageSquare, Upload, Sliders, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FaLinkedin, FaGoogle } from 'react-icons/fa';
 import OfflineBadge from './components/PWA/OfflineBadge';
@@ -42,6 +42,7 @@ function Layout({ children }) {
   });
   const [hoveredNav, setHoveredNav] = useState(null);
   const location = useLocation();
+  const navigationType = useNavigationType();
   const { user, logout } = useContext(AuthContext);
 
   const toggleSidebarCollapsed = () => {
@@ -62,12 +63,15 @@ function Layout({ children }) {
     setIsMobileMenuOpen(false);
     setHoveredNav(null);
 
-    // Scroll to top of main content when route changes
+    // Only reset main scroll when navigating forward to a new route without a saved Back position
     const mainContent = document.getElementById('main-scroll-container');
     if (mainContent) {
-      mainContent.scrollTop = 0;
+      const hasSavedMainScroll = Boolean(sessionStorage.getItem(`scroll-main-scroll-container-${location.pathname}`));
+      if (navigationType !== 'POP' || !hasSavedMainScroll) {
+        mainContent.scrollTop = 0;
+      }
     }
-  }, [location.pathname]);
+  }, [location.pathname, navigationType]);
 
   const isLinkedInUser = user?.role === 'linkedin';
   const isGoogleUser = user?.role === 'google';

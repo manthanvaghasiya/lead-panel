@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit, User, BellRing, ScrollText } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 import { getLeads, deleteLead, updateLead, getCachedLeads } from '../api/apiClient';
-import { useScrollRestore } from '../hooks/useScrollRestore';
+import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
@@ -22,8 +22,17 @@ function FollowUps() {
   const [contactActionLead, setContactActionLead] = useState(null);
   const [contactActionType, setContactActionType] = useState(null);
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
+  const [lastActiveId, setLastActiveId] = useState(() => getLastActiveLeadId());
 
-  useScrollRestore('main-scroll-container', loading);
+  const markFollowupInteracted = (leadId) => {
+    if (leadId) {
+      setLastActiveLeadId(leadId);
+      setLastActiveId(String(leadId));
+    }
+    saveScrollNow('main-scroll-container');
+  };
+
+  useScrollRestore('main-scroll-container', loading, leads.length);
 
   useEffect(() => {
     fetchLeads();
@@ -45,6 +54,7 @@ function FollowUps() {
 
   const handleContactClick = (e, lead, type) => {
     e.preventDefault();
+    markFollowupInteracted(getLeadId(lead));
     const numbers = extractMobileNumbers(lead.mobile);
     if (numbers.length > 1) {
       setContactActionLead(lead);
@@ -137,13 +147,14 @@ function FollowUps() {
             <tbody className="divide-y divide-slate-100 bg-white">
               {filteredLeads.map((lead) => {
                 const leadId = getLeadId(lead);
+                const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
                 return (
-                  <tr key={leadId || lead._id} className="hover:bg-slate-50/80 transition-all duration-200 group">
+                  <tr key={leadId || lead._id} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
                     {/* 1. Lead Profile */}
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="flex flex-col min-w-0">
-                          <Link to={`/leads/${leadId}`} className="font-semibold text-slate-900 hover:text-cyan-600 hover:underline truncate">
+                          <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="font-semibold text-slate-900 hover:text-cyan-600 hover:underline truncate">
                             {lead.name}
                           </Link>
                           {getCleanOwnerName(lead.ownerName) && (
@@ -322,11 +333,12 @@ function FollowUps() {
       <div className="md:hidden flex-1 space-y-3 mb-6">
         {filteredLeads.map((lead) => {
           const leadId = getLeadId(lead);
+          const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
           return (
-            <div key={leadId || lead._id} className="bg-white p-4 border border-slate-100 rounded-xl shadow-sm flex flex-col gap-3">
+            <div key={leadId || lead._id} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
               <div className="flex justify-between items-start gap-2">
                 <div className="flex flex-col min-w-0">
-                  <Link to={`/leads/${leadId}`} className="font-bold text-slate-900 hover:text-cyan-600 truncate">
+                  <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="font-bold text-slate-900 hover:text-cyan-600 truncate">
                     {lead.name}
                   </Link>
                   {getCleanOwnerName(lead.ownerName) && (
@@ -415,10 +427,10 @@ function FollowUps() {
                   <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={15} /></button>
                   <button onClick={() => handleDeleteLead(lead._id)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={16} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
-                  <button onClick={() => setScriptModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
-                  <button onClick={() => setEditModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shadow-sm" title="Edit Lead"><Edit size={16} /></button>
-                  <button onClick={() => setLogModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Log Call"><MessageSquarePlus size={16} /></button>
-                  <Link to={`/leads/${leadId}`} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm" title="View Details"><Eye size={16} /></Link>
+                  <button onClick={() => { markFollowupInteracted(leadId); setScriptModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
+                  <button onClick={() => { markFollowupInteracted(leadId); setEditModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shadow-sm" title="Edit Lead"><Edit size={16} /></button>
+                  <button onClick={() => { markFollowupInteracted(leadId); setLogModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Log Call"><MessageSquarePlus size={16} /></button>
+                  <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm" title="View Details"><Eye size={16} /></Link>
                 </div>
               </div>
             </div>

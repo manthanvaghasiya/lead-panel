@@ -2,6 +2,7 @@ import { useState, useEffect, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, updateLead, getCachedLeads } from '../api/apiClient';
+import { useScrollRestore, saveScrollNow, setLastActiveLeadId } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import { Search, Plus, Filter, MoreHorizontal, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, LayoutGrid, Calendar, Edit, User } from 'lucide-react';
@@ -21,6 +22,8 @@ function Pipeline() {
   const [contactActionType, setContactActionType] = useState(null);
   const [deptFilter, setDeptFilter] = useState('');
   const [eraFilter, setEraFilter] = useState('');
+
+  useScrollRestore('main-scroll-container', loading, leads.length);
 
   useEffect(() => {
     fetchLeads();
@@ -42,6 +45,8 @@ function Pipeline() {
 
   const handleContactClick = (e, lead, type) => {
     e.preventDefault();
+    setLastActiveLeadId(getLeadId(lead));
+    saveScrollNow('main-scroll-container');
     const numbers = extractMobileNumbers(lead.mobile);
     if (numbers.length > 1) {
       setContactActionLead(lead);

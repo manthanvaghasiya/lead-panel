@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { Users, PhoneCall, CheckCircle, TrendingUp, AlertCircle, Clock, ArrowRight, Activity, MessageSquare, Phone, ChevronRight, Target, MessageSquarePlus, BellRing, Flame } from 'lucide-react';
 import { getLeads, getCachedLeads } from '../api/apiClient';
-import { useScrollRestore } from '../hooks/useScrollRestore';
+import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
 import { getLeadId, AddCallLogModal } from './LeadsList';
 import { openWhatsAppChat, getLeadWhatsAppMessage, shouldShowDeptBadge, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -14,11 +14,31 @@ function Dashboard() {
   const { user } = useContext(AuthContext);
   const [leads, setLeads] = useState(() => getCachedLeads() || []);
   const [loading, setLoading] = useState(() => !getCachedLeads());
-  const [actionTab, setActionTab] = useState('due');
+  const [actionTab, setActionTab] = useState(() => {
+    try {
+      return sessionStorage.getItem('webiox_dashboard_action_tab') || 'due';
+    } catch {
+      return 'due';
+    }
+  });
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
   const [logModalLead, setLogModalLead] = useState(null);
+  const [lastActiveId, setLastActiveId] = useState(() => getLastActiveLeadId());
 
-  useScrollRestore('main-scroll-container', loading);
+  const handleSetActionTab = (tab) => {
+    setActionTab(tab);
+    try { sessionStorage.setItem('webiox_dashboard_action_tab', tab); } catch { /* ignore */ }
+  };
+
+  const markDashLeadInteracted = (leadId) => {
+    if (leadId) {
+      setLastActiveLeadId(leadId);
+      setLastActiveId(String(leadId));
+    }
+    saveScrollNow('main-scroll-container');
+  };
+
+  useScrollRestore('main-scroll-container', loading, leads.length);
 
   useEffect(() => {
     fetchLeads();
@@ -415,14 +435,14 @@ function Dashboard() {
                 <div className="inline-flex flex-1 sm:flex-none bg-slate-100 p-1 rounded-xl border border-slate-200">
                   <button
                     type="button"
-                    onClick={() => setActionTab('due')}
+                    onClick={() => handleSetActionTab('due')}
                     className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${actionTab === 'due' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                   >
                     Due / Overdue ({dueActionList.length})
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActionTab('new')}
+                    onClick={() => handleSetActionTab('new')}
                     className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${actionTab === 'new' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                   >
                     ✨ New To Call ({newToCallList.length})
@@ -446,8 +466,11 @@ function Dashboard() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {activeActionList.map(lead => (
-                    <div key={lead._id} className="group bg-white border border-slate-100 p-4 rounded-xl hover:border-indigo-200 hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden">
+                  {activeActionList.map(lead => {
+                    const lid = getLeadId(lead);
+                    const isLastActive = Boolean(lastActiveId && String(lid) === String(lastActiveId));
+                    return (
+                    <div key={lead._id} className={`group border p-4 rounded-xl hover:border-indigo-200 hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden ${isLastActive ? 'bg-indigo-50/50 border-indigo-300 ring-2 ring-indigo-300/60' : 'bg-white border-slate-100'}`}>
                       {/* Accent Bar */}
                       <div className={`absolute left-0 top-0 bottom-0 w-1 ${lead.type === 'Hot' ? 'bg-rose-500' : lead.type === 'Warm' ? 'bg-amber-500' : 'bg-blue-500'}`}></div>
                       
@@ -457,7 +480,7 @@ function Dashboard() {
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <Link to={`/leads/${getLeadId(lead)}`} className="text-base font-bold text-slate-900 hover:text-indigo-600 truncate transition-colors">
+                            <Link to={`/leads/${lid}`} onClick={() => markDashLeadInteracted(lid)} className="text-base font-bold text-slate-900 hover:text-indigo-600 truncate transition-colors">
                               {lead.name}
                             </Link>
                             {lead.followupImportant && (
@@ -481,7 +504,7 @@ function Dashboard() {
                       </div>
 
                       <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:self-center w-full sm:w-auto pl-2 sm:pl-0">
-                        <a href={`tel:${lead.mobile}`} onClick={(e) => e.stopPropagation()} className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call">
+                        <a href={`tel:${lead.mobile}`} onClick={(e) => { e.stopPropagation(); markDashLeadInteracted(lid); }} className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call">
                           <Phone size={16} />
                           <span className="sm:hidden">Call</span>
                         </a>
@@ -489,6 +512,7 @@ function Dashboard() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            markDashLeadInteracted(lid);
                             if (!openWhatsAppChat(lead.mobile, getLeadWhatsAppMessage(lead))) {
                               alert('No valid mobile number found.');
                               return;
@@ -505,6 +529,7 @@ function Dashboard() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            markDashLeadInteracted(lid);
                             setLogModalLead(lead);
                           }}
                           className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
@@ -515,7 +540,8 @@ function Dashboard() {
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

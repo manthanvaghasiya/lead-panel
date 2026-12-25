@@ -2,7 +2,7 @@ import { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
-import { useScrollRestore } from '../hooks/useScrollRestore';
+import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
@@ -98,12 +98,30 @@ const extractCity = (address) => {
   return parts[0].trim().substring(0, 20) + (parts[0].length > 20 ? '...' : '');
 };
 
+const LEADS_VIEW_STATE_KEY = 'webiox_leads_view_state_v1';
+
+function readSavedLeadsViewState() {
+  try {
+    const raw = sessionStorage.getItem(LEADS_VIEW_STATE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 function LeadsList() {
   const { user } = useContext(AuthContext);
+  const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const urlStatus = searchParams.get('status') || '';
+  const urlType = searchParams.get('type') || '';
+  const hasExplicitUrlFilter = Boolean(urlStatus || urlType);
+  const savedView = useMemo(() => (hasExplicitUrlFilter ? null : readSavedLeadsViewState()), [hasExplicitUrlFilter]);
+
   const [leads, setLeads] = useState(() => getCachedLeads() || []);
   const [loading, setLoading] = useState(() => !getCachedLeads());
-  const [visibleCount, setVisibleCount] = useState(50);
-  const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(() => savedView?.visibleCount || 50);
+  const [search, setSearch] = useState(() => savedView?.search || '');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [viewLogsLead, setViewLogsLead] = useState(null);
   const [logModalLead, setLogModalLead] = useState(null);
@@ -111,27 +129,46 @@ function LeadsList() {
   const [contactActionLead, setContactActionLead] = useState(null);
   const [contactActionType, setContactActionType] = useState(null);
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
-  const [quickTab, setQuickTab] = useState('all'); // 'all' | 'new' | 'hot' | 'today' | 'top_rated'
-  const location = useLocation();
-  const searchParams = new URLSearchParams(location.search);
+  const [lastActiveId, setLastActiveId] = useState(() => getLastActiveLeadId());
+  const [quickTab, setQuickTab] = useState(() => savedView?.quickTab || 'all'); // 'all' | 'new' | 'hot' | 'today' | 'no_website' | 'top_rated'
 
-  const [filters, setFilters] = useState({
-    status: searchParams.get('status') || '',
-    type: searchParams.get('type') || '',
-    businessType: '',
-    city: '',
-    source: '',
-    leadOrigin: '',
-    hasLogs: '',
-    hasFollowup: '',
-    department: '',
-    era: '',
-  });
+  const [filters, setFilters] = useState(() => ({
+    status: urlStatus || savedView?.filters?.status || '',
+    type: urlType || savedView?.filters?.type || '',
+    businessType: savedView?.filters?.businessType || '',
+    city: savedView?.filters?.city || '',
+    source: savedView?.filters?.source || '',
+    leadOrigin: savedView?.filters?.leadOrigin || '',
+    hasLogs: savedView?.filters?.hasLogs || '',
+    hasFollowup: savedView?.filters?.hasFollowup || '',
+    department: savedView?.filters?.department || '',
+    era: savedView?.filters?.era || '',
+  }));
 
-  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(!!searchParams.get('status') || !!searchParams.get('type'));
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(
+    () => Boolean(urlStatus || urlType || savedView?.isFilterPanelOpen)
+  );
 
-  useScrollRestore('leads-desktop-scroll', loading);
-  useScrollRestore('leads-mobile-scroll', loading);
+  const markLeadInteracted = (leadId) => {
+    if (leadId) {
+      setLastActiveLeadId(leadId);
+      setLastActiveId(String(leadId));
+    }
+    saveScrollNow('leads-desktop-scroll');
+    saveScrollNow('leads-mobile-scroll');
+  };
+
+  useEffect(() => {
+    if (hasExplicitUrlFilter) return;
+    try {
+      sessionStorage.setItem(
+        LEADS_VIEW_STATE_KEY,
+        JSON.stringify({ quickTab, search, filters, visibleCount, isFilterPanelOpen })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [quickTab, search, filters, visibleCount, isFilterPanelOpen, hasExplicitUrlFilter]);
 
   useEffect(() => {
     fetchLeads();
@@ -153,6 +190,7 @@ function LeadsList() {
 
   const handleContactClick = (e, lead, type) => {
     e.preventDefault();
+    markLeadInteracted(getLeadId(lead));
     const numbers = extractMobileNumbers(lead.mobile);
     if (numbers.length > 1) {
       setContactActionLead(lead);
@@ -306,14 +344,22 @@ function LeadsList() {
     };
   }, [safeLeads]);
 
+  const filterSignatureRef = useRef(JSON.stringify({ search, filters, quickTab }));
   useEffect(() => {
-    setVisibleCount(50);
+    const nextSig = JSON.stringify({ search, filters, quickTab });
+    if (filterSignatureRef.current !== nextSig) {
+      filterSignatureRef.current = nextSig;
+      setVisibleCount(50);
+    }
   }, [search, filters, quickTab]);
 
   const visibleLeads = useMemo(() => filteredLeads.slice(0, visibleCount), [filteredLeads, visibleCount]);
 
+  useScrollRestore('leads-desktop-scroll', loading, visibleLeads.length);
+  useScrollRestore('leads-mobile-scroll', loading, visibleLeads.length);
+
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden">
       {/* Ultra-compact Header Actions */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="relative flex-1 min-w-[150px]">
@@ -552,8 +598,9 @@ function LeadsList() {
                   );
                   const ownerName = getCleanOwnerName(lead.ownerName);
                   const showDept = shouldShowDeptBadge(user?.role, lead.department);
+                  const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
                   return (
-                    <tr key={leadId || lead._id} className="hover:bg-slate-50/80 transition-all duration-200 group">
+                    <tr key={leadId || lead._id} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
                       {/* 1. Lead Profile */}
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-3">
@@ -561,12 +608,18 @@ function LeadsList() {
                             <div className="flex items-center gap-2 flex-wrap">
                               <Link
                                 to={`/leads/${leadId}`}
+                                onClick={() => markLeadInteracted(leadId)}
                                 onMouseEnter={prefetchLeadDetail}
                                 onTouchStart={prefetchLeadDetail}
                                 className="font-semibold text-slate-900 truncate hover:text-indigo-600 transition-colors"
                               >
                                 {lead.name}
                               </Link>
+                              {isLastActive && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-600 text-white">
+                                  Last Opened
+                                </span>
+                              )}
                               {lead.isOldData ? (
                                 <span className="text-[10px] font-bold px-1.5 py-0.2 rounded border bg-amber-50 text-amber-700 border-amber-200">
                                   📦 Old Data
@@ -866,14 +919,20 @@ function LeadsList() {
                           <FaWhatsapp size={14} />
                         </button>
                         <button
-                          onClick={() => setScriptModalLead(lead)}
+                          onClick={() => {
+                            markLeadInteracted(leadId);
+                            setScriptModalLead(lead);
+                          }}
                           className="p-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-800 transition-colors shadow-sm"
                           title="Show Full Call Script"
                         >
                           <ScrollText size={13} />
                         </button>
                         <button 
-                          onClick={() => setLogModalLead(lead)}
+                          onClick={() => {
+                            markLeadInteracted(leadId);
+                            setLogModalLead(lead);
+                          }}
                           className="p-1.5 bg-indigo-50 text-indigo-600 rounded-md hover:bg-indigo-100 transition-colors border border-indigo-200 shadow-sm"
                           title="Add Follow-up"
                         >
@@ -881,6 +940,7 @@ function LeadsList() {
                         </button>
                         <Link 
                           to={`/leads/${leadId}`}
+                          onClick={() => markLeadInteracted(leadId)}
                           onMouseEnter={prefetchLeadDetail}
                           onTouchStart={prefetchLeadDetail}
                           className="p-1.5 bg-slate-50 text-slate-600 rounded-md hover:bg-slate-100 transition-colors border border-slate-200 shadow-sm"
@@ -951,18 +1011,27 @@ function LeadsList() {
             );
             const ownerName = getCleanOwnerName(lead.ownerName);
             const showDept = shouldShowDeptBadge(user?.role, lead.department);
+            const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
             return (
-              <div key={leadId || lead._id} className="bg-white p-4 border border-slate-100 rounded-xl shadow-sm flex flex-col gap-3">
+              <div key={leadId || lead._id} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
                 <div className="flex justify-between items-start gap-2">
                   <div className="flex flex-col min-w-0">
-                    <Link
-                      to={`/leads/${leadId}`}
-                      onMouseEnter={prefetchLeadDetail}
-                      onTouchStart={prefetchLeadDetail}
-                      className="font-bold text-slate-900 truncate hover:text-indigo-600 transition-colors"
-                    >
-                      {lead.name}
-                    </Link>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Link
+                        to={`/leads/${leadId}`}
+                        onClick={() => markLeadInteracted(leadId)}
+                        onMouseEnter={prefetchLeadDetail}
+                        onTouchStart={prefetchLeadDetail}
+                        className="font-bold text-slate-900 truncate hover:text-indigo-600 transition-colors"
+                      >
+                        {lead.name}
+                      </Link>
+                      {isLastActive && (
+                        <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-600 text-white">
+                          Last
+                        </span>
+                      )}
+                    </div>
                     {ownerName && (
                       <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
                         <User size={11} className="text-slate-400 shrink-0" />
@@ -1154,10 +1223,11 @@ function LeadsList() {
                   }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-cyan-50 text-cyan-600 rounded-lg border border-cyan-200 shadow-sm" title="Google Search"><Search size={15} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={14} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
-                  <button onClick={() => setScriptModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
-                  <button onClick={() => setLogModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Add Follow-up"><MessageSquarePlus size={16} /></button>
+                  <button onClick={() => { markLeadInteracted(leadId); setScriptModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
+                  <button onClick={() => { markLeadInteracted(leadId); setLogModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Add Follow-up"><MessageSquarePlus size={16} /></button>
                   <Link
                     to={`/leads/${leadId}`}
+                    onClick={() => markLeadInteracted(leadId)}
                     onMouseEnter={prefetchLeadDetail}
                     onTouchStart={prefetchLeadDetail}
                     className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm"
