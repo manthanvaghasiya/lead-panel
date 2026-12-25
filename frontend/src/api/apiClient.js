@@ -273,6 +273,9 @@ export const getLeadAiInsight = (id, refresh = false) =>
 export const generateLeadAiReply = (id, clientReply) =>
   apiClient.post(`/leads/${id}/ai-reply`, { clientReply });
 
+export const generateCallFollowupWhatsApp = (id, callDiscussion = '') =>
+  apiClient.post(`/leads/${id}/ai-whatsapp-from-call`, { callDiscussion });
+
 export const generateLeadCallingKit = async (id) => {
   const res = await apiClient.post(`/leads/${id}/ai-calling-kit`);
   if (res.data?._id) patchLeadInCache(res.data);

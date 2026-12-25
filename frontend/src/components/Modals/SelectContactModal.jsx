@@ -1,16 +1,19 @@
-import { useState, useEffect } from 'react';
-import { X, Send } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { X, Send, Sparkles, PhoneCall } from 'lucide-react';
 import { FaPhoneAlt, FaWhatsapp } from 'react-icons/fa';
+import { generateCallFollowupWhatsApp } from '../../api/apiClient';
 import {
   extractMobileNumbers,
   getLeadWhatsAppMessage,
+  buildCallBasedWhatsAppMessage,
   buildGentleNudgeWhatsAppMessage,
   buildPostCallSummaryWhatsAppMessage,
   buildMiniProposalWhatsAppMessage,
   openWhatsAppChat,
 } from '../../utils/contactUtils';
 
-function buildMessageForTypeAndLang(lead, messageType, lang) {
+function buildMessageForTypeAndLang(lead, messageType, lang, callDiscussion = '') {
+  if (messageType === 'call_based') return buildCallBasedWhatsAppMessage(lead, callDiscussion, lang);
   if (messageType === 'nudge') return buildGentleNudgeWhatsAppMessage(lead, lang);
   if (messageType === 'recap') return buildPostCallSummaryWhatsAppMessage(lead, lang);
   if (messageType === 'proposal') return buildMiniProposalWhatsAppMessage(lead, lang);
@@ -20,23 +23,48 @@ function buildMessageForTypeAndLang(lead, messageType, lang) {
 export default function SelectContactModal({
   lead,
   actionType,
-  messageType = 'pitch',
+  messageType = 'auto',
+  initialCallNote = '',
   onClose,
   onWhatsAppOpened,
 }) {
   const numbers = extractMobileNumbers(lead?.mobile);
+  const isSecondTimeOrAfterCall = Boolean(
+    lead?.whatsappSent || (Array.isArray(lead?.callLogs) && lead.callLogs.length > 0) || initialCallNote
+  );
+
+  const resolvedDefaultMode = useMemo(() => {
+    if (messageType && messageType !== 'auto') return messageType;
+    return isSecondTimeOrAfterCall ? 'call_based' : 'pitch';
+  }, [messageType, isSecondTimeOrAfterCall]);
+
+  const latestCallNote = useMemo(() => {
+    if (initialCallNote) return initialCallNote;
+    const logs = Array.isArray(lead?.callLogs) ? lead.callLogs : [];
+    return logs.length > 0 ? String(logs[logs.length - 1]?.note || '').trim() : '';
+  }, [lead?.callLogs, initialCallNote]);
+
   const [selectedNumber, setSelectedNumber] = useState(() => numbers[0] || '');
+  const [activeMode, setActiveMode] = useState(resolvedDefaultMode);
+  const [callDiscussion, setCallDiscussion] = useState(latestCallNote);
   const [previewLang, setPreviewLang] = useState('gujarati');
   const [gujText, setGujText] = useState('');
   const [engText, setEngText] = useState('');
+  const [generatingAi, setGeneratingAi] = useState(false);
 
   useEffect(() => {
     if (!lead) return;
     const nums = extractMobileNumbers(lead.mobile);
     setSelectedNumber(nums[0] || '');
-    setGujText(buildMessageForTypeAndLang(lead, messageType, 'gujarati'));
-    setEngText(buildMessageForTypeAndLang(lead, messageType, 'english'));
-  }, [lead, messageType]);
+    setActiveMode(resolvedDefaultMode);
+    setCallDiscussion(latestCallNote);
+  }, [lead, resolvedDefaultMode, latestCallNote]);
+
+  useEffect(() => {
+    if (!lead) return;
+    setGujText(buildMessageForTypeAndLang(lead, activeMode, 'gujarati', callDiscussion));
+    setEngText(buildMessageForTypeAndLang(lead, activeMode, 'english', callDiscussion));
+  }, [lead, activeMode, callDiscussion]);
 
   if (!lead || numbers.length === 0) return null;
 
@@ -52,6 +80,23 @@ export default function SelectContactModal({
       onWhatsAppOpened?.(lead);
     }
     onClose();
+  };
+
+  const handleAiWriteFromCall = async () => {
+    const leadId = String(lead._id || lead.id || '');
+    if (!leadId || generatingAi) return;
+    setGeneratingAi(true);
+    try {
+      const { data } = await generateCallFollowupWhatsApp(leadId, callDiscussion);
+      if (data?.messageGujarati) setGujText(data.messageGujarati);
+      if (data?.messageEnglish) setEngText(data.messageEnglish);
+    } catch (err) {
+      console.error(err);
+      const isRateLimit = err.response?.status === 429 || err.response?.data?.message?.includes('429');
+      alert(isRateLimit ? 'AI rate limit reached — please wait a few seconds.' : (err.response?.data?.message || 'Failed to draft AI message.'));
+    } finally {
+      setGeneratingAi(false);
+    }
   };
 
   // Call number picker (multi-number only)
@@ -98,26 +143,20 @@ export default function SelectContactModal({
     );
   }
 
-  // WhatsApp Language Selector (Gujarati or English) + Multi-Number Support
-  const typeLabelMap = {
-    nudge: '24h Nudge',
-    recap: 'After-Call Recap',
-    proposal: 'Mini Proposal',
-    pitch: 'WhatsApp Pitch',
-  };
-
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-[75] animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[92vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex justify-between items-center p-4 border-b border-slate-100 bg-slate-50">
           <div className="min-w-0">
             <h3 className="font-extrabold text-slate-900 flex items-center gap-2 text-sm sm:text-base">
               <FaWhatsapp className="text-[#25D366] shrink-0" size={18} />
-              <span className="truncate">Choose WhatsApp Language</span>
+              <span className="truncate">
+                {activeMode === 'call_based' ? 'Call Follow-Up WhatsApp' : 'Choose WhatsApp Language'}
+              </span>
             </h3>
             <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">
-              {typeLabelMap[messageType] || 'WhatsApp Message'} • {lead.name}
+              {lead.name}{isSecondTimeOrAfterCall ? ' • Already contacted / follow-up mode' : ' • First-time outreach'}
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700 transition-colors p-1.5 rounded-lg hover:bg-slate-200/50 shrink-0">
@@ -125,7 +164,7 @@ export default function SelectContactModal({
           </button>
         </div>
 
-        <div className="p-4 overflow-y-auto space-y-4">
+        <div className="p-4 overflow-y-auto space-y-3.5">
           {/* Number picker if multiple mobile numbers exist */}
           {numbers.length > 1 && (
             <div className="space-y-1.5">
@@ -146,6 +185,58 @@ export default function SelectContactModal({
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Mode Selector: After-Call vs 1st Pitch vs Nudge vs Proposal */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { key: 'call_based', label: '📞 Based on Call' },
+              { key: 'pitch', label: '✨ 1st Pitch' },
+              { key: 'recap', label: '✅ Recap' },
+              { key: 'proposal', label: '📄 Proposal' },
+              { key: 'nudge', label: '⏰ 24h Nudge' },
+            ].map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setActiveMode(m.key)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                  activeMode === m.key
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Call-Based Custom Discussion Input + AI Dual-Language Draft */}
+          {activeMode === 'call_based' && (
+            <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
+                  <PhoneCall size={12} className="text-indigo-600" />
+                  What did you discuss on the call?
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAiWriteFromCall}
+                  disabled={generatingAi}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors shrink-0"
+                >
+                  <Sparkles size={11} />
+                  {generatingAi ? 'Writing...' : '✨ AI Write (Guj + Eng)'}
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                value={callDiscussion}
+                onChange={(e) => setCallDiscussion(e.target.value)}
+                placeholder="Type what client asked on call (e.g. 'Asked for custom EMI page + 7 day delivery + cost + demo')"
+                className="w-full text-xs bg-white border border-indigo-200 rounded-lg p-2 focus:outline-none focus:border-indigo-500 resize-none text-slate-800 placeholder:text-slate-400"
+              />
             </div>
           )}
 

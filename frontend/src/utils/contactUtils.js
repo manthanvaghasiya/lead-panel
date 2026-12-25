@@ -872,3 +872,100 @@ export const buildMiniProposalWhatsAppMessage = (lead, lang = 'english') => {
     `— Manthan, Webiox Digital Solution`,
   ].join('\n');
 };
+
+export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 'english') => {
+  const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
+  const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
+  const owner = getCleanOwnerName(lead?.ownerName) || (isGujarati ? `${name} ટીમ` : `${name} team`);
+  const logs = Array.isArray(lead?.callLogs) ? lead.callLogs : [];
+  const latestNote = logs.length > 0 ? String(logs[logs.length - 1]?.note || '').trim() : '';
+  const discussion = String(callDiscussion || latestNote || '').trim();
+  const whatToBuild = String(lead?.socials?.whatToBuild || '').trim();
+
+  const portfolioMatch = getMatchingPortfolioLinks(
+    lead?.businessType,
+    lead?.source,
+    `${lead?.socials?.summary || ''} ${discussion}`
+  );
+  const sampleLinks = (portfolioMatch.links || []).slice(0, 2);
+  const linkLines = sampleLinks.map((l) =>
+    isGujarati
+      ? `• ${l.isOwn ? 'અમારું લાઈવ કામ' : 'રેફરન્સ ડેમો'} (${l.title}): ${l.url}`
+      : `• ${l.isOwn ? 'Live Work' : 'Reference Demo'} (${l.title}): ${l.url}`
+  );
+  if (!linkLines.some((line) => line.includes(portfolioMatch.agencyUrl))) {
+    linkLines.push(isGujarati ? `• વેબસાઇટ / પોર્ટફોલિયો: ${portfolioMatch.portfolioUrl}` : `• Portfolio: ${portfolioMatch.portfolioUrl}`);
+  }
+
+  const nextSchedule = lead?.followupDate
+    ? `${new Date(lead.followupDate).toLocaleDateString()}${lead.followupTime ? ` ${formatReminderTimeDisplay(lead.followupTime)}` : ''}`
+    : '';
+
+  const points = [];
+  if (discussion) {
+    points.push(
+      isGujarati
+        ? `• આપણી કોલ પર થયેલી વાત મુજબ: ${discussion}`
+        : `• As discussed on our call: ${discussion}`
+    );
+  } else {
+    points.push(
+      isGujarati
+        ? `• આપણી ફોન પર થયેલી વાત મુજબ ${name} માટે આગળની જરૂરી ડિટેલ્સ શેર કરી રહ્યો છું.`
+        : `• Following up on our phone call with the extra details discussed for ${name}.`
+    );
+  }
+
+  if (whatToBuild) {
+    const cleanScope = whatToBuild.split('\n')[0].trim();
+    if (cleanScope) {
+      points.push(
+        isGujarati
+          ? `• તમારા માટે સૂચવેલું સોલ્યુશન: ${cleanScope}`
+          : `• Tailored Solution: ${cleanScope}`
+      );
+    }
+  }
+
+  if (/price|cost|quote|budget|rate|charge|rupee|fees/i.test(discussion)) {
+    points.push(
+      isGujarati
+        ? `• કોટેશન અને ટાઈમલાઈન: રિક્વાયરમેન્ટ ફાઈનલ થતા 5–10 દિવસમાં કમ્પ્લીટ સેટઅપ આપીશું.`
+        : `• Pricing & Timeline: Fast 5–10 day setup once scope is locked — happy to share exact quote on call.`
+    );
+  }
+
+  if (nextSchedule) {
+    points.push(
+      isGujarati
+        ? `• આગામી કોલ / મીટિંગ: ${nextSchedule}${lead.followupLabel ? ` (${lead.followupLabel})` : ''}`
+        : `• Next Call / Follow-up: ${nextSchedule}${lead.followupLabel ? ` (${lead.followupLabel})` : ''}`
+    );
+  }
+
+  if (isGujarati) {
+    return [
+      `નમસ્તે ${owner}, હમણાં ફોન પર વાત થઈ એ મુજબ Webiox Digital Solution માંથી મંથન.`,
+      '',
+      ...points,
+      '',
+      `🔗 સંબંધિત લિંક્સ / ડેમો:`,
+      ...linkLines,
+      '',
+      `આ ચેક કરીને કોઈ ફેરફાર કે વધુ ડિટેલ્સ જોઈએ તો જણાવશો — આપણે આગળ ફાઈનલ કરીએ.`,
+      `— મંથન, Webiox`,
+    ].join('\n');
+  }
+
+  return [
+    `Hi ${owner}, Manthan here from Webiox following up right after our phone call.`,
+    '',
+    ...points,
+    '',
+    `🔗 Relevant Links & Demos:`,
+    ...linkLines,
+    '',
+    `Please take a look and let me know if you need any extra details or changes before we finalize!`,
+    `— Manthan, Webiox`,
+  ].join('\n');
+};

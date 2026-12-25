@@ -2148,6 +2148,8 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
   const [magicText, setMagicText] = useState('');
   const [extracting, setExtracting] = useState(false);
   const [imagePayload, setImagePayload] = useState(null);
+  const [savedLeadForWa, setSavedLeadForWa] = useState(null);
+  const [savedNoteForWa, setSavedNoteForWa] = useState('');
 
   const handleImageChange = async (e) => {
     const file = e.target.files?.[0];
@@ -2188,13 +2190,13 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const saveCallLogAndMaybeWhatsApp = async (openWaAfter = false) => {
     if (!formData.note.trim()) return;
     setLoading(true);
+    const submittedNote = formData.note.trim();
     try {
       const { data } = await addCallLog(lead._id, {
-        note: formData.note.trim(),
+        note: submittedNote,
         typeAtTime: formData.typeAtTime,
         statusAtTime: formData.statusAtTime,
         nextFollowup: formData.nextFollowup || null,
@@ -2202,7 +2204,12 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
         followupLabel: formData.nextFollowup ? (formData.followupLabel || '') : '',
         followupImportant: formData.nextFollowup ? Boolean(formData.followupImportant) : false,
       });
-      onSuccess(data);
+      if (openWaAfter) {
+        setSavedNoteForWa(submittedNote);
+        setSavedLeadForWa(data);
+      } else {
+        onSuccess(data);
+      }
     } catch (err) {
       console.error(err);
       alert(err.response?.data?.message || 'Error saving follow-up log');
@@ -2210,6 +2217,28 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
       setLoading(false);
     }
   };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await saveCallLogAndMaybeWhatsApp(false);
+  };
+
+  if (savedLeadForWa) {
+    return (
+      <SelectContactModal
+        lead={savedLeadForWa}
+        actionType="whatsapp"
+        messageType="call_based"
+        initialCallNote={savedNoteForWa}
+        onWhatsAppOpened={() => {
+          updateLead(savedLeadForWa._id, { whatsappSent: true })
+            .then((res) => onSuccess(res.data || { ...savedLeadForWa, whatsappSent: true }))
+            .catch(() => onSuccess({ ...savedLeadForWa, whatsappSent: true }));
+        }}
+        onClose={() => onSuccess(savedLeadForWa)}
+      />
+    );
+  }
 
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
@@ -2369,9 +2398,18 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
           </form>
         </div>
         
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex gap-3 justify-end mt-auto">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 font-medium text-sm transition-colors">Cancel</button>
-          <button type="submit" form="callLogForm" disabled={loading} className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium text-sm transition-colors min-w-[100px]">
+        <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-wrap gap-2 justify-end mt-auto">
+          <button type="button" onClick={onClose} className="px-3.5 py-2 text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 font-medium text-sm transition-colors">Cancel</button>
+          <button
+            type="button"
+            disabled={loading || !formData.note.trim()}
+            onClick={() => saveCallLogAndMaybeWhatsApp(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-lg font-bold text-sm transition-colors disabled:opacity-50"
+          >
+            <FaWhatsapp size={15} />
+            <span>{loading ? 'Saving...' : 'Save & WhatsApp'}</span>
+          </button>
+          <button type="submit" form="callLogForm" disabled={loading} className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium text-sm transition-colors min-w-[95px]">
             {loading ? 'Saving...' : 'Save Log'}
           </button>
         </div>

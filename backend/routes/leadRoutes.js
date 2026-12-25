@@ -933,6 +933,89 @@ Return ONE JSON object:
   }
 });
 
+// AI Call-Based 2nd+ Follow-Up WhatsApp Generator (English + Gujarati based on call discussion)
+router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Invalid lead ID format.' });
+    }
+    const callDiscussion = typeof req.body?.callDiscussion === 'string' ? req.body.callDiscussion.trim() : '';
+
+    const departmentFilter = getDepartmentFilter(req);
+    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter }).lean();
+    if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
+
+    const settingsDoc = await getCachedSettingsDoc();
+    const portfolioMatch = getMatchingPortfolioLinks(
+      settingsDoc?.portfolioLibrary,
+      lead.businessType,
+      lead.source,
+      lead.socials?.summary
+    );
+
+    const linksText = portfolioMatch.links
+      .slice(0, 4)
+      .map(l => `- ${l.title}: ${l.url} (${l.isOwn ? 'our live client project' : 'live design reference'})`)
+      .join('\n');
+
+    const recentLogs = (lead.callLogs || [])
+      .slice(-8)
+      .map(log => `Date: ${new Date(log.date).toLocaleDateString()}, Status: ${log.statusAtTime || '-'}, Note: ${log.note}`)
+      .join('\n');
+
+    const effectiveDiscussion = callDiscussion || (lead.callLogs?.length ? lead.callLogs[lead.callLogs.length - 1].note : '') || 'Follow-up after phone call discussion.';
+
+    const result = await callGeminiWithRetry(async genAI => {
+      const model = genAI.getGenerativeModel({
+        model: 'gemini-2.5-flash',
+        generationConfig: { responseMimeType: 'application/json' },
+      });
+      const prompt = `You are Manthan at Webiox Digital Solution (${portfolioMatch.agencyUrl}, Portfolio: ${portfolioMatch.portfolioUrl}).
+You ALREADY sent details earlier and just spoke with this client on a phone call. Now they need specific follow-up details based on what was discussed on the call.
+Write BOTH a clear English WhatsApp message AND a clear Gujarati Unicode (ગુજરાતી) WhatsApp message specifically answering THIS call discussion.
+
+Lead Details:
+- Business Name: ${lead.name}
+- Owner / Contact: ${lead.ownerName || 'Owner / Team'}
+- Category: ${lead.businessType || 'Business'}
+- City: ${lead.city || 'India'}
+- What We Can Build: ${lead.socials?.whatToBuild || 'Custom website & WhatsApp CRM'}
+- Next Scheduled Follow-up: ${lead.followupDate ? new Date(lead.followupDate).toLocaleDateString() : 'Not set'}${lead.followupTime ? ` ${lead.followupTime}` : ''}${lead.followupLabel ? ` (${lead.followupLabel})` : ''}
+
+Previous Call History:
+${recentLogs || 'No prior logs'}
+
+Today's Call Discussion / Client Requirements:
+"""
+${effectiveDiscussion.slice(0, 1200)}
+"""
+
+Relevant Webiox Portfolio & Live Links (${portfolioMatch.categoryLabel}):
+${linksText || `- ${portfolioMatch.agencyUrl}`}
+
+Return ONE valid JSON object:
+{
+  "messageEnglish": "Point-wise English WhatsApp message referencing our call discussion, directly answering what the client asked for (features, demo links, pricing/timeline clarity, next step), with bullet points '• ' and blank lines (max 950 chars, signed '— Manthan, Webiox').",
+  "messageGujarati": "Point-wise natural Gujarati Unicode (ગુજરાતી) WhatsApp message referencing our phone call ('હમણાં ફોન પર વાત થઈ એ મુજબ...'), addressing every requirement discussed, with bullet points '• ', matching URLs, and clear next step (max 950 chars, signed '— મંથન, Webiox')."
+}
+
+Rules:
+- Never repeat the generic Day-1 cold intro like 'I noticed your Google reviews' — write naturally as a 2nd-time follow-up AFTER speaking on the phone.
+- Only call links marked 'our live client project' our own work; call 'live design reference' links sample/reference designs.`;
+      return await model.generateContent(prompt);
+    });
+
+    const parsed = parseGeminiJsonResponse(result.response.text());
+    return res.json(sanitizeOutput({
+      messageEnglish: cleanExtractedStr(parsed.messageEnglish, 1200),
+      messageGujarati: cleanExtractedStr(parsed.messageGujarati, 1200),
+    }));
+  } catch (err) {
+    console.error('[AI-WHATSAPP-CALL] Error:', err.message);
+    res.status(err.status === 429 ? 429 : 500).json({ message: 'Failed to draft call-based WhatsApp message.' });
+  }
+});
+
 // AI Calling Kit (generates Lead Facts, What We Build, and Full Call Script & saves to lead.socials)
 router.post('/:id/ai-calling-kit', async (req, res) => {
   try {

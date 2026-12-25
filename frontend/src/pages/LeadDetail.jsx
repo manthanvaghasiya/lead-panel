@@ -62,7 +62,8 @@ function LeadDetail() {
   const [tagInput, setTagInput] = useState('');
 
   const [contactActionType, setContactActionType] = useState(null);
-  const [contactMessageType, setContactMessageType] = useState('pitch');
+  const [contactMessageType, setContactMessageType] = useState('auto');
+  const [whatsappCallNote, setWhatsappCallNote] = useState('');
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
 
   useScrollRestore('main-scroll-container', loading, id);
@@ -377,7 +378,7 @@ function LeadDetail() {
     }
   };
 
-  const handleContactClick = (e, type, msgType = 'pitch') => {
+  const handleContactClick = (e, type, msgType = 'auto', callNoteOverride = '') => {
     e.preventDefault();
     setLastActiveLeadId(id);
     saveScrollNow('main-scroll-container');
@@ -387,7 +388,8 @@ function LeadDetail() {
       return;
     }
     if (type === 'whatsapp') {
-      setContactMessageType(msgType);
+      setWhatsappCallNote(callNoteOverride);
+      setContactMessageType(msgType || 'auto');
       setContactActionType('whatsapp');
       return;
     }
@@ -1719,9 +1721,22 @@ function LeadDetail() {
                   }}
                 />
                 <div className="flex flex-col gap-2 mt-2">
-                  <button type="submit" disabled={savingLog} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium shadow-sm transition-colors text-sm disabled:opacity-50">
-                    {savingLog ? 'Saving...' : editingLogId ? 'Update Interaction' : 'Save Interaction'}
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="submit" disabled={savingLog} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium shadow-sm transition-colors text-sm disabled:opacity-50">
+                      {savingLog ? 'Saving...' : editingLogId ? 'Update Interaction' : 'Save Interaction'}
+                    </button>
+                    {!editingLogId && (
+                      <button
+                        type="button"
+                        disabled={savingLog || !note.trim()}
+                        onClick={(e) => handleCallLogSubmit(e, false, true)}
+                        className="w-full py-2.5 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-lg font-bold shadow-sm transition-colors text-xs sm:text-sm flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      >
+                        <FaWhatsapp size={15} />
+                        <span>Save & WhatsApp</span>
+                      </button>
+                    )}
+                  </div>
                   {!editingLogId && nextLeadCandidate && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
@@ -1787,13 +1802,15 @@ function LeadDetail() {
           lead={lead}
           actionType={contactActionType}
           messageType={contactMessageType}
+          initialCallNote={whatsappCallNote}
           onWhatsAppOpened={() => {
             markWhatsAppSent(true);
             setWhatsappToastLead({ ...lead, whatsappSent: true });
           }}
           onClose={() => {
             setContactActionType(null);
-            setContactMessageType('pitch');
+            setContactMessageType('auto');
+            setWhatsappCallNote('');
           }}
         />
       )}
@@ -1863,13 +1880,14 @@ function LeadDetail() {
     }
   }
 
-  async function handleCallLogSubmit(e, advanceToNext = false) {
+  async function handleCallLogSubmit(e, advanceToNext = false, openWhatsAppAfter = false) {
     if (e && e.preventDefault) e.preventDefault();
     if (!note) return;
     setSavingLog(true);
+    const submittedNote = note.trim();
     try {
       const payload = {
-        note,
+        note: submittedNote,
         typeAtTime: logType,
         statusAtTime: logStatus,
         nextFollowup,
@@ -1890,7 +1908,11 @@ function LeadDetail() {
         setFollowupTime('');
         setFollowupLabel('');
         setFollowupImportant(false);
-        if (nextId) {
+        if (openWhatsAppAfter) {
+          setWhatsappCallNote(submittedNote);
+          setContactMessageType('call_based');
+          setContactActionType('whatsapp');
+        } else if (nextId) {
           navigate(`/leads/${nextId}`);
         }
       }
