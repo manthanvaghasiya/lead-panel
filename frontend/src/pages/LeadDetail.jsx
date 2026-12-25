@@ -9,7 +9,7 @@ import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffs
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
-import WhatsAppMessageToggle from '../components/WhatsAppMessageToggle';
+import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import ReminderScheduleFields from '../components/ReminderScheduleFields';
 
@@ -156,6 +156,17 @@ function LeadDetail() {
     }
   };
 
+  const markWhatsAppSent = async (sentVal = true) => {
+    const nextVal = Boolean(sentVal);
+    setLead((prev) => (prev ? { ...prev, whatsappSent: nextVal } : prev));
+    try {
+      const { data } = await updateLead(id, { whatsappSent: nextVal });
+      if (data?._id) setLead(data);
+    } catch (err) {
+      console.error('Failed to update whatsappSent:', err);
+    }
+  };
+
   const handleSendCustomWhatsApp = (message) => {
     const numbers = extractMobileNumbers(lead?.mobile);
     if (numbers.length === 0) {
@@ -163,7 +174,8 @@ function LeadDetail() {
       return;
     }
     if (openWhatsAppChat(numbers[0], message)) {
-      setWhatsappToastLead(lead);
+      markWhatsAppSent(true);
+      setWhatsappToastLead({ ...lead, whatsappSent: true });
     }
   };
 
@@ -375,7 +387,8 @@ function LeadDetail() {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
       if (type === 'whatsapp') {
         if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
-          setWhatsappToastLead(lead);
+          markWhatsAppSent(true);
+          setWhatsappToastLead({ ...lead, whatsappSent: true });
         }
       }
     } else {
@@ -1200,7 +1213,10 @@ function LeadDetail() {
 
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <WhatsAppMessageToggle />
+                    <WhatsAppSentTickButton
+                      sent={lead.whatsappSent}
+                      onToggle={() => markWhatsAppSent(!lead.whatsappSent)}
+                    />
                     <button
                       type="button"
                       onClick={() => setIsScriptModalOpen(true)}
@@ -1768,6 +1784,10 @@ function LeadDetail() {
         <SelectContactModal 
           lead={lead}
           actionType={contactActionType}
+          onWhatsAppOpened={() => {
+            markWhatsAppSent(true);
+            setWhatsappToastLead({ ...lead, whatsappSent: true });
+          }}
           onClose={() => setContactActionType(null)}
         />
       )}

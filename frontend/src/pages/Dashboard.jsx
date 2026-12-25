@@ -2,12 +2,12 @@ import { useState, useEffect, useMemo, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { Users, PhoneCall, CheckCircle, TrendingUp, AlertCircle, Clock, ArrowRight, Activity, MessageSquare, Phone, ChevronRight, Target, MessageSquarePlus, BellRing, Flame } from 'lucide-react';
-import { getLeads, getCachedLeads } from '../api/apiClient';
+import { getLeads, getCachedLeads, updateLead } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
 import { getLeadId, AddCallLogModal } from './LeadsList';
 import { openWhatsAppChat, getLeadWhatsAppMessage, shouldShowDeptBadge, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
-import WhatsAppMessageToggle from '../components/WhatsAppMessageToggle';
+import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area } from 'recharts';
 
 function Dashboard() {
@@ -36,6 +36,21 @@ function Dashboard() {
       setLastActiveId(String(leadId));
     }
     saveScrollNow('main-scroll-container');
+  };
+
+  const handleToggleWhatsAppSent = async (leadObj, forcedVal = null) => {
+    const lid = getLeadId(leadObj);
+    if (!lid) return;
+    const nextVal = forcedVal !== null ? Boolean(forcedVal) : !leadObj.whatsappSent;
+    setLeads(prev => prev.map(l => getLeadId(l) === lid ? { ...l, whatsappSent: nextVal } : l));
+    try {
+      const { data } = await updateLead(lid, { whatsappSent: nextVal });
+      if (data?._id) {
+        setLeads(prev => prev.map(l => getLeadId(l) === lid ? data : l));
+      }
+    } catch (err) {
+      console.error('Failed to update whatsappSent:', err);
+    }
   };
 
   useScrollRestore('main-scroll-container', loading, leads.length);
@@ -451,7 +466,6 @@ function Dashboard() {
                 <Link to={actionTab === 'new' ? '/leads' : '/follow-ups'} className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap">
                   View All
                 </Link>
-                <WhatsAppMessageToggle />
               </div>
             </div>
             
@@ -503,8 +517,8 @@ function Dashboard() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:self-center w-full sm:w-auto pl-2 sm:pl-0">
-                        <a href={`tel:${lead.mobile}`} onClick={(e) => { e.stopPropagation(); markDashLeadInteracted(lid); }} className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call">
+                      <div className="grid grid-cols-4 sm:flex items-center gap-1.5 sm:gap-2 sm:self-center w-full sm:w-auto pl-2 sm:pl-0">
+                        <a href={`tel:${lead.mobile}`} onClick={(e) => { e.stopPropagation(); markDashLeadInteracted(lid); }} className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call">
                           <Phone size={16} />
                           <span className="sm:hidden">Call</span>
                         </a>
@@ -517,14 +531,24 @@ function Dashboard() {
                               alert('No valid mobile number found.');
                               return;
                             }
-                            setWhatsappToastLead(lead);
+                            handleToggleWhatsAppSent(lead, true);
+                            setWhatsappToastLead({ ...lead, whatsappSent: true });
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
+                          className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
                           title="WhatsApp"
                         >
                           <svg className="w-[16px] h-[16px]" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.391.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824zm-3.423-14.416c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm.029 18.88c-1.161 0-2.305-.292-3.318-.844l-3.677.964.984-3.595c-.607-1.052-.927-2.246-.926-3.468.001-3.825 3.113-6.937 6.937-6.937 3.825 0 6.938 3.112 6.938 6.937 0 3.825-3.113 6.938-6.938 6.938z"/></svg>
-                          <span className="sm:hidden">WhatsApp</span>
+                          <span className="sm:hidden">WA</span>
                         </button>
+                        <WhatsAppSentTickButton
+                          compact
+                          sent={lead.whatsappSent}
+                          onToggle={() => {
+                            markDashLeadInteracted(lid);
+                            handleToggleWhatsAppSent(lead);
+                          }}
+                          className="py-2.5 sm:py-2 rounded-xl sm:rounded-lg"
+                        />
                         <button
                           type="button"
                           onClick={(e) => {
@@ -532,7 +556,7 @@ function Dashboard() {
                             markDashLeadInteracted(lid);
                             setLogModalLead(lead);
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
+                          className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
                           title="Log Call / Set Alarm"
                         >
                           <MessageSquarePlus size={16} />

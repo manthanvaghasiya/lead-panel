@@ -396,10 +396,20 @@ router.patch('/:id', async (req, res) => {
     if (updates.followupTime !== undefined) setFields.followupTime = updates.followupTime || '';
     if (updates.followupLabel !== undefined) setFields.followupLabel = updates.followupLabel || '';
     if (updates.followupImportant !== undefined) setFields.followupImportant = Boolean(updates.followupImportant);
+    if (updates.whatsappSent !== undefined) {
+      setFields.whatsappSent = Boolean(updates.whatsappSent);
+      if (updates.whatsappSent) {
+        setFields.whatsappSentAt = updates.whatsappSentAt || new Date();
+      } else {
+        setFields.whatsappSentAt = null;
+      }
+    } else if (updates.whatsappSentAt !== undefined) {
+      setFields.whatsappSentAt = updates.whatsappSentAt || null;
+    }
 
     // Apply other safe fields
     Object.keys(updates).forEach(key => {
-      if (key !== 'mobile' && key !== '_id' && key !== 'department' && key !== 'isOldData' && key !== 'socials' && key !== 'followupDate' && key !== 'followupTime' && key !== 'followupLabel' && key !== 'followupImportant' && key !== 'callLogs') {
+      if (key !== 'mobile' && key !== '_id' && key !== 'department' && key !== 'isOldData' && key !== 'socials' && key !== 'followupDate' && key !== 'followupTime' && key !== 'followupLabel' && key !== 'followupImportant' && key !== 'whatsappSent' && key !== 'whatsappSentAt' && key !== 'callLogs') {
         setFields[key] = updates[key];
       }
     });
@@ -643,6 +653,10 @@ router.post('/:id/call-logs', async (req, res) => {
     const setFields = {};
     if (validation.data.typeAtTime) setFields.type = validation.data.typeAtTime;
     if (validation.data.statusAtTime) setFields.status = validation.data.statusAtTime;
+    if (/\bwhatsapp\b|\bwa\b|demo\s*links|pitch/i.test(validation.data.note || '')) {
+      setFields.whatsappSent = true;
+      setFields.whatsappSentAt = new Date();
+    }
 
     if (validation.data.nextFollowup) {
       setFields.followupDate = validation.data.nextFollowup;

@@ -142,33 +142,7 @@ export const formatWhatsAppPointWise = (rawMessage) => {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
-const WA_SEND_MSG_KEY = 'webiox_send_wa_message_v1';
-
-export const getSendWhatsAppMessageEnabled = () => {
-  try {
-    const val = localStorage.getItem(WA_SEND_MSG_KEY);
-    if (val === 'false') return false;
-  } catch {
-    // ignore storage errors
-  }
-  return true;
-};
-
-export const setSendWhatsAppMessageEnabled = (enabled) => {
-  try {
-    localStorage.setItem(WA_SEND_MSG_KEY, enabled ? 'true' : 'false');
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('webiox-wa-msg-toggle', { detail: Boolean(enabled) }));
-    }
-  } catch {
-    // ignore storage errors
-  }
-};
-
 export const getLeadWhatsAppMessage = (lead) => {
-  if (!getSendWhatsAppMessageEnabled()) {
-    return '';
-  }
   const custom = lead?.socials?.whatsappMessage;
   if (typeof custom === 'string' && custom.trim()) {
     return formatWhatsAppPointWise(custom.trim());

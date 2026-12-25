@@ -140,6 +140,8 @@ const leadInputSchema = z.object({
   followupTime: z.string().trim().max(10).optional().nullable().or(z.literal('')),
   followupLabel: z.string().trim().max(120).optional().nullable().or(z.literal('')),
   followupImportant: z.boolean().optional(),
+  whatsappSent: z.boolean().optional(),
+  whatsappSentAt: dateOrNull,
   tags: z.array(z.string().trim().max(40)).max(50).optional(),
   socials: socialsSchema,
 }).passthrough();

@@ -7,7 +7,7 @@ import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffs
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
-import WhatsAppMessageToggle from '../components/WhatsAppMessageToggle';
+import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import ReminderScheduleFields from '../components/ReminderScheduleFields';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
@@ -143,6 +143,7 @@ function LeadsList() {
     hasFollowup: savedView?.filters?.hasFollowup || '',
     department: savedView?.filters?.department || '',
     era: savedView?.filters?.era || '',
+    whatsappSent: savedView?.filters?.whatsappSent || '',
   }));
 
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(
@@ -188,6 +189,12 @@ function LeadsList() {
     }
   };
 
+  const markWhatsAppSent = (leadObj, sentVal = true) => {
+    const lid = getLeadId(leadObj);
+    if (!lid) return;
+    handleInlinePatch(lid, { whatsappSent: Boolean(sentVal) });
+  };
+
   const handleContactClick = (e, lead, type) => {
     e.preventDefault();
     markLeadInteracted(getLeadId(lead));
@@ -199,7 +206,8 @@ function LeadsList() {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
       if (type === 'whatsapp') {
         if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
-          setWhatsappToastLead(lead);
+          markWhatsAppSent(lead, true);
+          setWhatsappToastLead({ ...lead, whatsappSent: true });
         }
       }
     } else {
@@ -308,6 +316,10 @@ function LeadsList() {
       if (filters.era === 'new' && (lead.isOldData || lead.status?.trim().toLowerCase() !== 'new')) return false;
       if (filters.era === 'old' && !lead.isOldData) return false;
 
+      // 10b. WhatsApp Sent Filter
+      if (filters.whatsappSent === 'yes' && !lead.whatsappSent) return false;
+      if (filters.whatsappSent === 'no' && lead.whatsappSent) return false;
+
       // 11. Quick Tab Filter
       if (quickTab === 'new' && (lead.isOldData || lead.status?.trim().toLowerCase() !== 'new')) return false;
       if (quickTab === 'hot' && lead.type !== 'Hot') return false;
@@ -412,7 +424,7 @@ function LeadsList() {
           </h4>
           {activeFilterCount > 0 && (
             <button 
-              onClick={() => setFilters({ status: '', type: '', businessType: '', city: '', source: '', leadOrigin: '', hasLogs: '', hasFollowup: '', department: '', era: '' })}
+              onClick={() => setFilters({ status: '', type: '', businessType: '', city: '', source: '', leadOrigin: '', hasLogs: '', hasFollowup: '', department: '', era: '', whatsappSent: '' })}
               className="text-xs font-bold text-rose-500 bg-rose-50 px-2.5 py-1 rounded-md hover:bg-rose-100 transition-colors"
             >
               Reset All
@@ -515,42 +527,49 @@ function LeadsList() {
             <option value="yes">Scheduled</option>
             <option value="no">Not Scheduled</option>
           </select>
+
+          <select 
+            className="w-full text-xs font-semibold bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-emerald-900"
+            value={filters.whatsappSent}
+            onChange={(e) => setFilters({ ...filters, whatsappSent: e.target.value })}
+          >
+            <option value="">WhatsApp: All</option>
+            <option value="yes">✓ WA Sent</option>
+            <option value="no">Not Sent Yet</option>
+          </select>
         </div>
       </div>
 
 
 
-      {/* Quick Calling Filter Tabs & WhatsApp Message Tick */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap sm:overflow-visible">
-          {[
-            { key: 'all', label: 'All Active', count: quickTabCounts.all },
-            { key: 'new', label: '✨ New To Call', count: quickTabCounts.new },
-            { key: 'hot', label: '🔥 Hot Priority', count: quickTabCounts.hot },
-            { key: 'today', label: '📅 Due Today', count: quickTabCounts.today },
-            { key: 'no_website', label: '🚫 No Website', count: quickTabCounts.no_website },
-            { key: 'top_rated', label: '⭐ 4.5★+', count: quickTabCounts.top_rated },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setQuickTab(tab.key)}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
-                quickTab === tab.key
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                quickTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {tab.count}
-              </span>
-            </button>
-          ))}
-        </div>
-        <WhatsAppMessageToggle className="self-start sm:self-auto" />
+      {/* Quick Calling Filter Tabs */}
+      <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+        {[
+          { key: 'all', label: 'All Active', count: quickTabCounts.all },
+          { key: 'new', label: '✨ New To Call', count: quickTabCounts.new },
+          { key: 'hot', label: '🔥 Hot Priority', count: quickTabCounts.hot },
+          { key: 'today', label: '📅 Due Today', count: quickTabCounts.today },
+          { key: 'no_website', label: '🚫 No Website', count: quickTabCounts.no_website },
+          { key: 'top_rated', label: '⭐ 4.5★+', count: quickTabCounts.top_rated },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setQuickTab(tab.key)}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+              quickTab === tab.key
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              quickTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+            }`}>
+              {tab.count}
+            </span>
+          </button>
+        ))}
       </div>
 
       {/* Leads Table (Desktop) */}
@@ -918,6 +937,14 @@ function LeadsList() {
                         >
                           <FaWhatsapp size={14} />
                         </button>
+                        <WhatsAppSentTickButton
+                          compact
+                          sent={lead.whatsappSent}
+                          onToggle={() => {
+                            markLeadInteracted(leadId);
+                            markWhatsAppSent(lead, !lead.whatsappSent);
+                          }}
+                        />
                         <button
                           onClick={() => {
                             markLeadInteracted(leadId);
@@ -1223,6 +1250,14 @@ function LeadsList() {
                   }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-cyan-50 text-cyan-600 rounded-lg border border-cyan-200 shadow-sm" title="Google Search"><Search size={15} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={14} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
+                  <WhatsAppSentTickButton
+                    sent={lead.whatsappSent}
+                    onToggle={() => {
+                      markLeadInteracted(leadId);
+                      markWhatsAppSent(lead, !lead.whatsappSent);
+                    }}
+                    className="min-h-[38px]"
+                  />
                   <button onClick={() => { markLeadInteracted(leadId); setScriptModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
                   <button onClick={() => { markLeadInteracted(leadId); setLogModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Add Follow-up"><MessageSquarePlus size={16} /></button>
                   <Link
@@ -1298,6 +1333,10 @@ function LeadsList() {
         <SelectContactModal 
           lead={contactActionLead}
           actionType={contactActionType}
+          onWhatsAppOpened={(targetLead) => {
+            markWhatsAppSent(targetLead, true);
+            setWhatsappToastLead({ ...targetLead, whatsappSent: true });
+          }}
           onClose={() => {
             setContactActionLead(null);
             setContactActionType(null);

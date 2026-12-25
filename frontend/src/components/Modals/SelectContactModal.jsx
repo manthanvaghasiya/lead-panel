@@ -3,14 +3,16 @@ import { X } from 'lucide-react';
 import { FaPhoneAlt, FaWhatsapp } from 'react-icons/fa';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat } from '../../utils/contactUtils';
 
-export default function SelectContactModal({ lead, actionType, onClose }) {
+export default function SelectContactModal({ lead, actionType, onClose, onWhatsAppOpened }) {
   const numbers = extractMobileNumbers(lead?.mobile);
 
   const handleSelect = (number) => {
     if (actionType === 'call') {
       window.location.href = `tel:${number}`;
     } else if (actionType === 'whatsapp') {
-      openWhatsAppChat(number, getLeadWhatsAppMessage(lead));
+      if (openWhatsAppChat(number, getLeadWhatsAppMessage(lead))) {
+        onWhatsAppOpened?.(lead);
+      }
     }
     onClose();
   };

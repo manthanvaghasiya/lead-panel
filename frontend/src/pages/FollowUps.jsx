@@ -9,7 +9,7 @@ import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
-import WhatsAppMessageToggle from '../components/WhatsAppMessageToggle';
+import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
 import { ViewLogsModal, AddCallLogModal, getLeadId } from './LeadsList';
 
 function FollowUps() {
@@ -52,6 +52,10 @@ function FollowUps() {
     }
   };
 
+  const markWhatsAppSent = (leadObj, sentVal = true) => {
+    handleInlinePatch(leadObj, { whatsappSent: Boolean(sentVal) });
+  };
+
   const handleContactClick = (e, lead, type) => {
     e.preventDefault();
     markFollowupInteracted(getLeadId(lead));
@@ -63,7 +67,8 @@ function FollowUps() {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
       if (type === 'whatsapp') {
         if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
-          setWhatsappToastLead(lead);
+          markWhatsAppSent(lead, true);
+          setWhatsappToastLead({ ...lead, whatsappSent: true });
         }
       }
     } else {
@@ -291,6 +296,14 @@ function FollowUps() {
                         >
                           <FaWhatsapp size={14} />
                         </button>
+                        <WhatsAppSentTickButton
+                          compact
+                          sent={lead.whatsappSent}
+                          onToggle={() => {
+                            markFollowupInteracted(leadId);
+                            markWhatsAppSent(lead, !lead.whatsappSent);
+                          }}
+                        />
                         <button
                           onClick={() => setScriptModalLead(lead)}
                           className="p-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-800 transition-colors shadow-sm"
@@ -427,6 +440,14 @@ function FollowUps() {
                   <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={15} /></button>
                   <button onClick={() => handleDeleteLead(lead._id)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={16} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
+                  <WhatsAppSentTickButton
+                    sent={lead.whatsappSent}
+                    onToggle={() => {
+                      markFollowupInteracted(leadId);
+                      markWhatsAppSent(lead, !lead.whatsappSent);
+                    }}
+                    className="min-h-[38px]"
+                  />
                   <button onClick={() => { markFollowupInteracted(leadId); setScriptModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
                   <button onClick={() => { markFollowupInteracted(leadId); setEditModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shadow-sm" title="Edit Lead"><Edit size={16} /></button>
                   <button onClick={() => { markFollowupInteracted(leadId); setLogModalLead(lead); }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Log Call"><MessageSquarePlus size={16} /></button>
@@ -444,7 +465,6 @@ function FollowUps() {
     <div className="max-w-7xl mx-auto flex flex-col gap-6 h-full overflow-y-auto pb-10">
       <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
         <h1 className="text-2xl font-bold text-slate-800">Follow-ups</h1>
-        <WhatsAppMessageToggle />
       </div>
 
       {overdue.length > 0 && (
@@ -536,6 +556,10 @@ function FollowUps() {
         <SelectContactModal 
           lead={contactActionLead}
           actionType={contactActionType}
+          onWhatsAppOpened={(targetLead) => {
+            markWhatsAppSent(targetLead, true);
+            setWhatsappToastLead({ ...targetLead, whatsappSent: true });
+          }}
           onClose={() => {
             setContactActionLead(null);
             setContactActionType(null);

@@ -47,6 +47,8 @@ const leadSchema = new mongoose.Schema({
   followupTime: { type: String, trim: true, default: '', maxlength: 10 },
   followupLabel: { type: String, trim: true, default: '', maxlength: 120 },
   followupImportant: { type: Boolean, default: false },
+  whatsappSent: { type: Boolean, default: false },
+  whatsappSentAt: { type: Date },
   lastFollowupCompletedDate: { type: Date },
   callLogs: [callLogSchema],
   tags: [{ type: String, maxlength: 40 }],
