@@ -142,7 +142,33 @@ export const formatWhatsAppPointWise = (rawMessage) => {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
+const WA_SEND_MSG_KEY = 'webiox_send_wa_message_v1';
+
+export const getSendWhatsAppMessageEnabled = () => {
+  try {
+    const val = localStorage.getItem(WA_SEND_MSG_KEY);
+    if (val === 'false') return false;
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+};
+
+export const setSendWhatsAppMessageEnabled = (enabled) => {
+  try {
+    localStorage.setItem(WA_SEND_MSG_KEY, enabled ? 'true' : 'false');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('webiox-wa-msg-toggle', { detail: Boolean(enabled) }));
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
 export const getLeadWhatsAppMessage = (lead) => {
+  if (!getSendWhatsAppMessageEnabled()) {
+    return '';
+  }
   const custom = lead?.socials?.whatsappMessage;
   if (typeof custom === 'string' && custom.trim()) {
     return formatWhatsAppPointWise(custom.trim());
@@ -377,71 +403,233 @@ export const formatCallScriptPointWiseText = (rawScript) => {
   return sections.map((s) => `${s.step}. ${s.title}:\n${s.body}`).join('\n\n');
 };
 
+const pickVariant = (seedStr, options = []) => {
+  if (!options.length) return '';
+  let h = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    h = ((h << 5) - h) + seedStr.charCodeAt(i);
+    h |= 0;
+  }
+  return options[Math.abs(h) % options.length];
+};
+
+const extractLocalityHint = (address = '', city = '') => {
+  if (!address) return city || 'your area';
+  const cleanParts = String(address)
+    .split(/[,|]+/)
+    .map((p) => p.trim())
+    .filter((p) => p && p.length > 2 && !/^\d{5,6}$/.test(p));
+  if (cleanParts.length >= 2) {
+    const first = cleanParts[0];
+    const second = cleanParts[1];
+    if (second.toLowerCase() !== String(city || '').toLowerCase() && second.length < 28) {
+      return `${second}, ${city || first}`;
+    }
+  }
+  return cleanParts[0] || city || 'your area';
+};
+
 export const buildDefaultCallingKit = (lead) => {
   if (!lead) {
     return { leadFacts: '', whatToBuild: '', callScript: '', callScriptEnglish: '', callScriptGujarati: '', matchedLinks: [] };
   }
-  const owner = getCleanOwnerName(lead.ownerName) || `${lead.name || 'sir'} team`;
-  const bizName = lead.name || 'your business';
-  const category = lead.businessType || 'business';
-  const city = lead.city || 'your city';
-  const rating = lead.socials?.rating ? `${String(lead.socials.rating).replace(/(\/.*|out of.*)/gi, '').trim()}★` : '';
-  const reviews = lead.socials?.reviews ? `${lead.socials.reviews} reviews` : '';
+  const ownerRaw = getCleanOwnerName(lead.ownerName);
+  const hasNamedOwner = Boolean(ownerRaw && !/^(owner|team|sir|management)$/i.test(ownerRaw));
+  const owner = ownerRaw || `${lead.name || 'sir'} team`;
+  const bizName = (lead.name || 'your business').trim();
+  const category = (lead.businessType || 'business').trim();
+  const city = (lead.city || 'your city').trim();
+  const locality = extractLocalityHint(lead.address, city);
+  const ratingNum = lead.socials?.rating ? String(lead.socials.rating).replace(/(\/.*|out of.*)/gi, '').trim() : '';
+  const rating = ratingNum ? `${ratingNum}★` : '';
+  const reviewsNum = lead.socials?.reviews ? String(lead.socials.reviews).trim() : '';
+  const reviews = reviewsNum ? `${reviewsNum} Google reviews` : '';
   const rawIg = lead.socials?.instagramFollowers ? String(lead.socials.instagramFollowers).trim() : '';
   const igFollowers = rawIg && !/unverified|ig blocked|ig link/i.test(rawIg) ? rawIg : '';
+  const ytSubs = lead.socials?.youtubeSubscribers ? String(lead.socials.youtubeSubscribers).trim() : '';
   const summary = lead.socials?.summary ? String(lead.socials.summary).trim() : '';
-  const hasRealSite = Boolean(lead.website && !/carshops\.app|grexa\.site|sites\.google\.com|wa\.me/i.test(lead.website));
+  const customWhatToBuild = lead.socials?.whatToBuild ? String(lead.socials.whatToBuild).trim() : '';
+  const website = (lead.website || '').trim();
+  const thirdPartySiteMatch = website.match(/(carshops\.app|grexa\.site|sites\.google\.com|linktr\.ee|bio\.link|justdial|indiamart)/i);
+  const isThirdParty = Boolean(thirdPartySiteMatch);
+  const isIgOnly = /instagram\s*only|ig\s*only/i.test(website) || (!website && Boolean(lead.socials?.instagram));
+  const hasRealSite = Boolean(website && !isThirdParty && !isIgOnly && !/^(none|no\s*website|na|n\/a|-|—|wa\.me)/i.test(website));
 
   const portfolioMatch = getMatchingPortfolioLinks(lead.businessType, lead.source, summary);
   const sampleLinks = (portfolioMatch.links || []).slice(0, 2);
   const ownWork = sampleLinks.filter((l) => l.isOwn).map((l) => `${l.title}: ${l.url}`);
   const refWork = sampleLinks.filter((l) => !l.isOwn).map((l) => `${l.title} (sample): ${l.url}`);
 
+  // Personalized Facts
   const factLines = [];
-  if (rating || reviews) factLines.push(`• Google Proof: ${[rating, reviews].filter(Boolean).join(' • ')} in ${city}`);
-  if (igFollowers) factLines.push(`• Instagram Audience: ${igFollowers} followers`);
-  else if (lead.socials?.youtubeSubscribers) factLines.push(`• YouTube Audience: ${lead.socials.youtubeSubscribers} subscribers`);
+  if (rating || reviews) factLines.push(`• Google Proof: ${[rating, reviews].filter(Boolean).join(' • ')} in ${locality}`);
+  if (igFollowers) factLines.push(`• Instagram Audience: ${igFollowers} followers${lead.socials?.instagram ? ` (${lead.socials.instagram})` : ''}`);
+  else if (ytSubs) factLines.push(`• YouTube Channel: ${ytSubs} subscribers`);
+  if (hasNamedOwner) factLines.push(`• Decision Maker: ${owner}`);
   if (!hasRealSite) {
     factLines.push(
-      lead.website
-        ? `• Current Link Gap: Relying on ${lead.website} instead of own branded domain`
-        : '• Website Gap: No standalone website — inquiries depend on manual calls/DMs'
+      isThirdParty
+        ? `• Link Bottleneck: Using third-party ${thirdPartySiteMatch[1]} instead of own branded domain`
+        : isIgOnly
+        ? '• Website Gap: Traffic sent only to Instagram DMs — no direct web booking/catalog'
+        : '• Website Gap: Zero standalone website — high-intent Google searchers have to call manually'
     );
-  }
-  if (summary) factLines.push(`• Angle: ${summary}`);
-
-  const buildParts = [];
-  if (/car|auto|motor|self.?drive|rental/i.test(category)) {
-    buildParts.push(`Custom Next.js Car Website + Live Stock/Fleet Availability + EMI/Date Booking + WhatsApp CRM for ${bizName}.`);
-  } else if (/astro|tarot|vastu|jyotish|numerolog/i.test(category)) {
-    buildParts.push(`Paid Consultation Portal with Calendar Slot Booking, Razorpay/UPI Checkout & Automated WhatsApp Reminders for ${bizName}.`);
-  } else if (/wedding|banquet|event|bridal|saree|ethnic|decor/i.test(category)) {
-    buildParts.push(`High-Trust Showcase / Lookbook Website + Date & Budget Qualifier + WhatsApp Inquiry CRM for ${bizName}.`);
   } else {
-    buildParts.push(`Fast Mobile-First Business Website + Instant Inquiry/Booking Flow + WhatsApp CRM (${portfolioMatch.categoryLabel}) for ${bizName}.`);
+    factLines.push(`• Existing Site: ${website} — upgrade opportunity for speed & WhatsApp CRM capture`);
   }
-  if (ownWork.length > 0) buildParts.push(`Our Live Work: ${ownWork.join(' | ')}`);
-  if (refWork.length > 0) buildParts.push(`Design Reference: ${refWork.join(' | ')}`);
+  if (summary) factLines.push(`• Opportunity Angle: ${summary}`);
 
-  const proofHook = [rating && `${rating}`, reviews && `${reviews}`, igFollowers && `${igFollowers} IG followers`].filter(Boolean).join(' ');
-  const proofDisplay = ownWork.length ? ownWork[0] : (refWork.length ? `${refWork[0]} (design sample)` : portfolioMatch.agencyUrl);
+  // Niche-specific problem, solution & build plan
+  const catLower = `${category} ${summary}`.toLowerCase();
+  let buildSummary = customWhatToBuild;
+  let gujProblem = '';
+  let engProblem = '';
+  let gujSolution = '';
+  let engSolution = '';
+
+  if (/self.?drive|car\s*rental|wedding\s*car/i.test(catLower)) {
+    buildSummary = buildSummary || `Custom Next.js Fleet Booking Website + Live Car Availability Calendar + Hourly/Daily Tariff + Online KYC Upload + WhatsApp Alerts for ${bizName}.`;
+    gujProblem = isThirdParty
+      ? `Tame haal ${thirdPartySiteMatch[1]} jevi third-party link par depend cho — renter ne car free che ke nai, tariff su che, ane DL/KYC photo mokalva mate vaar-vaar phone karvo pade che.`
+      : `Aatla sara Google trust pachi pan customer ne 'kayi gaadi free che?' ane 'bhav su che?' e puchhva call ke DM karvo pade che — phone busy hoy to instant booking competitor pase chali jaay che.`;
+    engProblem = `When renters in ${locality} can't see real-time car availability, transparent tariffs, or upload their DL/KYC online, bookings leak the moment calls go unanswered.`;
+    gujSolution = `Ame koi ads ke marketing nathi vechta — ame ${bizName} mate potani fleet booking website banaviye chiye jema live car calendar, direct tariff ane WhatsApp booking alert automatic chale.`;
+    engSolution = `Instead of ads, we engineer an owned Next.js fleet booking site for ${bizName} with live date availability, tariff calculation, KYC upload, and instant WhatsApp booking alerts.`;
+  } else if (/car|auto|motor|showroom|insurance/i.test(catLower)) {
+    buildSummary = buildSummary || `Owned Used-Car Showroom Website + Filterable Live Stock Catalog + EMI Calculator + Car PDF Brochure + WhatsApp Lead CRM for ${bizName}.`;
+    gujProblem = isThirdParty
+      ? `Me joyu ke ${bizName} haal ${thirdPartySiteMatch[1]} link par depend che — customer tamara brand par aave che pan stock filter, EMI check ke branded car brochure share karvani suvidha nathi.`
+      : `Buyer gaadi leva maange to photo, KM, model ane EMI puchhva WhatsApp ma chat karvi pade che — website na hova thi serious buyer ek j click ma aakho stock nathi joi sakto.`;
+    engProblem = isThirdParty
+      ? `Relying on ${thirdPartySiteMatch[1]} means you don't own your search brand — buyers can't properly filter your budget/fuel stock or calculate EMIs directly on your domain.`
+      : `Without a standalone showroom site, serious buyers in ${city} have to request car photos and EMI numbers manually on chat instead of browsing your live inventory 24/7.`;
+    gujSolution = `Ame ${bizName} mate fast mobile inventory showroom banavi aapiye chiye — buyer budget/brand filter kari gaadi juve, EMI gane ane seedhu WhatsApp par inquiry aave.`;
+    engSolution = `We build a fast Next.js digital showroom for ${bizName} with smart stock filters, built-in EMI calculator, shareable car PDFs, and automated WhatsApp CRM capture.`;
+  } else if (/astro|tarot|vastu|jyotish|numerolog|horoscope|kundli/i.test(catLower)) {
+    buildSummary = buildSummary || `Paid Consultation Booking Website + Two-Way Google Calendar Sync + Razorpay/UPI Slot Payment + NRI Timezone & Automated WhatsApp Reminders for ${bizName}.`;
+    gujProblem = isThirdParty
+      ? `Haal ${thirdPartySiteMatch[1]} par profile che pan client jaate slot book kari payment kari sake evi automated system nathi — team no ghano samay time fix karva ma jaay che.`
+      : `Outstation ane NRI clients WhatsApp par 'time kya che?' ane 'fees ketli che?' puchhva ma atakata hoy che — manual slot confirmation ma roz no 1-2 kalak time waste thay che.`;
+    engProblem = `Manually confirming slots, quoting fees, and chasing UPI/NRI payments over WhatsApp eats up hours every week and drops high-intent consultation bookings.`;
+    gujSolution = `Ame ${bizName} mate potani consultation booking site banaviye chiye — client jaate calendar slot select kare, Razorpay/UPI payment kare ane automatically WhatsApp reminder jai jaay.`;
+    engSolution = `We build a branded consultation portal for ${bizName} with two-way Google Calendar sync, upfront Razorpay/NRI payments, and automated WhatsApp appointment reminders.`;
+  } else if (/wedding|banquet|mandap|event|decor/i.test(catLower)) {
+    buildSummary = buildSummary || `Bespoke Venue / Event Showcase + Live Wedding Date Availability Inquiry + Budget & Guest Qualifier + WhatsApp CRM for ${bizName}.`;
+    gujProblem = `Lagna ni season ma families date ane capacity puchhva call kare che pan venue/mandap no premium gallery portfolio na hova thi serious ane time-pass inquiry alag nathi padti.`;
+    engProblem = `During peak wedding season in ${city}, families can't view full decor galleries or pre-check date/guest capacity online — flooding your phone with unqualified inquiries.`;
+    gujSolution = `Ame ${bizName} mate premium visual showcase website + event date & budget qualifier banaviye chiye, jethi filter thayeli solid wedding leads seedhi tamara WhatsApp par aave.`;
+    engSolution = `We craft a high-trust wedding portfolio for ${bizName} with curated event galleries, date & budget pre-qualification, and direct WhatsApp lead routing.`;
+  } else if (/interior|architect|modular|kitchen|property|real\s*estate|estate/i.test(catLower)) {
+    buildSummary = buildSummary || `Editorial Portfolio / Filterable Listing Portal + Budget & BHK Qualifier + Site-Visit Scheduling + WhatsApp CRM for ${bizName}.`;
+    gujProblem = isIgOnly
+      ? `Tame Maps thi loko ne Instagram par moklo cho — pan high-ticket client project photos, floor plans ane budget qualifier ek clean website par jova maange che.`
+      : `High-budget clients Google par search kare tyare proper project showcase ane site-visit booking form na male to trust build thato nathi ane leads miss thay che.`;
+    engProblem = `High-ticket prospects in ${locality} expect a credible project portfolio with structured BHK/budget filtering and direct site-visit scheduling — not scattered social links.`;
+    gujSolution = `Ame ${bizName} mate clean project showcase + budget/requirement intake website banaviye chiye, jethi verified site-visit leads seedha CRM ma save thay.`;
+    engSolution = `We build a crisp portfolio & project-inquiry platform for ${bizName} with budget/location filtering and instant WhatsApp site-visit alerts.`;
+  } else if (/bridal|saree|ethnic|boutique|fashion|lehenga|closet|apparel|wear/i.test(catLower)) {
+    buildSummary = buildSummary || `Online Bridal/Ethnic Lookbook & Catalog + Custom Inquiry / Video-Call Appointment + WhatsApp Order Flow for ${bizName}.`;
+    gujProblem = isIgOnly
+      ? `Instagram par ${igFollowers || 'saru'} audience hova chhata customers ne category, price range ke bridal appointment mate DM ma wait karvo pade che.`
+      : `Bahar gaam ke NRI brides Google par search kare tyare proper digital catalog ke video-call styling booking na hova thi showroom sudhi pahochta nathi.`;
+    engProblem = `Customers and NRI shoppers searching Google can't browse your latest collections by category/price or book a bridal video-call appointment without waiting on Instagram DMs.`;
+    gujSolution = `Ame ${bizName} mate fast digital lookbook + WhatsApp catalog & bridal appointment site banaviye chiye jethi showroom visit ane online orders banne vadhe.`;
+    engSolution = `We engineer a sleek digital catalog & appointment site for ${bizName} that turns Google and Instagram lookers into booked showroom visits and WhatsApp orders.`;
+  } else if (/ceramic|tile|marble|granite|wholesale|hardware/i.test(catLower)) {
+    buildSummary = buildSummary || `B2B / Architect Digital Product Catalog + Sq.Ft Area Estimator + Sample Request & Dealer WhatsApp CRM for ${bizName}.`;
+    gujProblem = `Builders ane interior designers ne PDF catalogue mangava ke size/stock check karva phone karvo pade che — online searchable catalog na hova thi B2B orders slow pade che.`;
+    engProblem = `Architects, builders, and bulk buyers waste time waiting for static PDFs over WhatsApp instead of filtering sizes/finishes and requesting samples instantly online.`;
+    gujSolution = `Ame ${bizName} mate searchable B2B product catalog + sample/quote WhatsApp flow banaviye chiye jethi builders ane architects fatafat select kari sake.`;
+    engSolution = `We build a fast digital B2B catalog for ${bizName} with size/finish filters, sq.ft estimators, and 1-tap WhatsApp sample requests.`;
+  } else if (/dental|clinic|skin|derma|hair|ivf|hospital|doctor|medical/i.test(catLower)) {
+    buildSummary = buildSummary || `Patient Trust & Treatment Portal + Online Appointment Booking + Doctor Credibility Showcase + Automated WhatsApp Reminders for ${bizName}.`;
+    gujProblem = `Patients treatments, doctor profile ane slot timings Google par check kare che — clean appointment website na hova thi ghana new patients biji clinic select kari le che.`;
+    engProblem = `High-intent patients searching treatments in ${city} want clear doctor credentials, treatment breakdowns, and instant slot booking — without website trust, inquiries drop.`;
+    gujSolution = `Ame ${bizName} mate high-trust treatment website + automatic appointment booking ane WhatsApp patient reminders ni system banaviye chiye.`;
+    engSolution = `We build a medical-grade clinic portal for ${bizName} featuring treatment pages, doctor credibility, and automated WhatsApp appointment reminders.`;
+  } else {
+    buildSummary = buildSummary || `Custom Mobile-First Business Website + Service Showcase + Instant Inquiry & Automated WhatsApp CRM (${portfolioMatch.categoryLabel}) for ${bizName}.`;
+    gujProblem = isIgOnly
+      ? `${bizName} Google thi direct Instagram par mokle che — pan website na hova thi customer services, pricing clarity ane quick inquiry nathi kari sakto.`
+      : `${hasRealSite ? `Haal ni site par fast mobile inquiry ane automated WhatsApp follow-up missing hova thi leads leak thay che.` : `${locality} ma website na hova thi customer ne nani-nani vigat mate call par rely karvu pade che, phone busy hoy to dhandho miss thay che.`}`;
+    engProblem = hasRealSite
+      ? `Your current website lacks instant inquiry qualification and WhatsApp CRM automation, causing warm local leads in ${city} to drop off.`
+      : `Without a standalone website in ${locality}, interested buyers have to hunt for details on calls and DMs — leaking warm leads whenever your team is busy.`;
+    gujSolution = `Ame koi ads ke marketing nathi vechta — ame ${bizName} mate potani fast website + automated WhatsApp inquiry flow banaviye chiye.`;
+    engSolution = `We don't sell ads — we build a tailored high-speed website with instant inquiry capture and WhatsApp CRM automation for ${bizName}.`;
+  }
+
+  const buildParts = [buildSummary];
+  if (ownWork.length > 0 && !customWhatToBuild.includes('http')) buildParts.push(`Our Live Work: ${ownWork.join(' | ')}`);
+  if (refWork.length > 0 && !customWhatToBuild.includes('http')) buildParts.push(`Design Reference: ${refWork.join(' | ')}`);
+
+  // Dynamic personalized proof & hooks seeded per lead so every script reads distinctly
+  const seed = `${lead._id || ''}:${bizName}:${lead.mobile || ''}`;
+  const proofPieces = [];
+  if (rating && reviewsNum) proofPieces.push(`${rating} (${reviewsNum} reviews)`);
+  else if (rating) proofPieces.push(`${rating} Google rating`);
+  if (igFollowers) proofPieces.push(`${igFollowers} IG followers`);
+  if (ytSubs) proofPieces.push(`${ytSubs} YouTube subscribers`);
+  const proofHook = proofPieces.join(' + ');
+  const proofDisplay = ownWork.length ? ownWork[0] : (refWork.length ? `${refWork[0]}` : portfolioMatch.agencyUrl);
+
+  const gujOpen = pickVariant(seed + 'go', [
+    `"Namaste ${owner}, kem cho? Hu Manthan bolu chu, Webiox Surat mathi. Kaale ${bizName} mate WhatsApp par ek nano reference moklyu tu — khali 45 second vaat thai sake?"`,
+    `"Jay Shree Krishna ${owner}! Hu Manthan vaat karu chu Webiox Digital Solution mathi. Tamari ${locality} wali ${bizName} vishe ek kaam no idea share karvo hato — 1 minute free cho?"`,
+    `"Hello ${owner}, Manthan here from Webiox Digital Solution. Tamari ${category} business ${bizName} mate ek quick technical observation hati — 1 minute aapi sako?"`,
+  ]);
+
+  const gujHook = proofHook
+    ? pickVariant(seed + 'gh', [
+        `"Me check karyu ke ${locality} ma ${bizName} ne ${proofHook} che — customer bharoso etlo jabardast banavyo che tame!"`,
+        `"Google Maps par ${bizName} no record joyo (${proofHook}) — aa level ni reputation ${city} ma bau ocha loko pase hoy che."`,
+      ])
+    : `"Me haal j ${locality} ma ${bizName} ni profile joi — tamaru ${category} kaam saru chali rahyu che."`;
+
+  const gujProof = ownWork.length
+    ? `"Ame aa j line ma Gujarat na clients mate live system banavi che — jem ke ${proofDisplay}."`
+    : `"Aa j type no clean experience tame ${proofDisplay} (reference design) par pan check kari sako cho."`;
+
+  const gujClose = pickVariant(seed + 'gc', [
+    `"Hu tamne WhatsApp par 2-minute no live demo link moklu? Jo kaam nu lage to kaale 5 minute call par discuss kariye — sawar ke saanje kayo time barabar rahe?"`,
+    `"Bas 2 minute tamara phone ma aa live example kholi ne joo — pasand aave to aapde ${bizName} mate exact cost & timeline share karu, chalશે?"`,
+  ]);
+
+  const engOpen = pickVariant(seed + 'eo', [
+    `"Hello ${owner}, Manthan calling from Webiox Digital Solution (${portfolioMatch.agencyUrl}). I noticed ${bizName} in ${locality} and dropped a quick note — can I take 45 seconds?"`,
+    `"Hi ${owner}, this is Manthan from Webiox. I was reviewing top ${category} businesses in ${city} and had a specific tech upgrade idea for ${bizName} — got a quick minute?"`,
+    `"Good day ${owner}, Manthan here from Webiox Digital Solution. We build custom systems for ${portfolioMatch.categoryLabel} — may I share one quick gap I spotted for ${bizName}?"`,
+  ]);
+
+  const engHook = proofHook
+    ? `"${bizName} already stands out in ${locality} with ${proofHook} — you've clearly earned strong organic customer trust."`
+    : `"${bizName} has built a solid presence in ${locality} for ${category}."`;
+
+  const engProof = ownWork.length
+    ? `"We engineered this exact live setup for clients like ${proofDisplay}."`
+    : `"You can preview a live benchmark of this exact flow at ${proofDisplay}."`;
+
+  const engClose = pickVariant(seed + 'ec', [
+    `"Can I send a 2-minute live walkthrough link on WhatsApp right now so you can check it between calls, and we connect tomorrow for 5 minutes?"`,
+    `"If you're open, I'll text you the live demo link + a 3-point plan for ${bizName} on WhatsApp — would morning or evening work better for a quick chat?"`,
+  ]);
 
   const gujaratiScript = [
-    `1. Trust Open:\n"Namaste ${owner}, kem cho? Hu Manthan bolu chu, Webiox Digital Solution, Surat mathi. Tamne WhatsApp par nano message ane live kaam moklyu tu — khali 1 minute vaat thai sake?"`,
-    `2. Local Hook:\n"Me joyu ke ${bizName} ne Google par ${proofHook || 'khub saras reviews'} che ${city} ma — etlo saras bharoso banavyo che tame."`,
-    `3. Tell the Problem:\n"${!hasRealSite ? 'Bas ek j gap dekhayu ke potani standalone website nathi — har customer ne call ya WhatsApp par photo, rate ane availability poochhvu pade che, phone busy hoy to inquiry miss thay che.' : 'Tamari haal ni site par fast inquiry ane automated WhatsApp CRM na hova thi ghani leads miss thati hase.'}"`,
-    `4. See the Solution:\n"Ame koi marketing ke ads nathi vechta — ame tamara mate ${buildParts[0]} banavi aapiye chiye jethi dhandho smooth ane automatic chale."`,
-    `5. Local Proof:\n"Ame aa j type ni live system Gujarat na businesses mate banavi che: ${proofDisplay}."`,
-    `6. Easy Close:\n"Hu tamne 2 minute no live demo WhatsApp par mokli dau? Jo kaam nu lage to kaale 5 minute aaram thi vaat kariye — kayo time barabar rahe?"`,
+    `1. Trust Open:\n${gujOpen}`,
+    `2. Local Hook:\n${gujHook}`,
+    `3. Tell the Problem:\n"${gujProblem}"`,
+    `4. See the Solution:\n"${gujSolution}"`,
+    `5. Local Proof:\n${gujProof}`,
+    `6. Easy Close:\n${gujClose}`,
   ].join('\n\n');
 
   const englishScript = [
-    `1. Trust Open:\n"Hello ${owner}, Manthan here from Webiox Digital Solution (${portfolioMatch.agencyUrl}). I shared a brief note on WhatsApp — can I take 45 seconds?"`,
-    `2. Local Hook:\n"${bizName} already commands strong local trust in ${city}${proofHook ? ` with ${proofHook}` : ''}."`,
-    `3. Tell the Problem:\n"${!hasRealSite ? 'Without a standalone website, high-intent buyers have to call or message repeatedly for details, and inquiries leak when the phone is busy.' : 'Upgrading your current web flow with faster inquiry capture and WhatsApp automation turns existing traffic into direct bookings.'}"`,
-    `4. See the Solution:\n"We don't pitch marketing ads — we build ${buildParts[0]}"`,
-    `5. Local Proof:\n"You can check our live reference work here: ${proofDisplay}."`,
-    `6. Easy Close:\n"Shall I drop a 2-minute live walkthrough link on WhatsApp so you can review it at ease, and we can connect tomorrow?"`,
+    `1. Trust Open:\n${engOpen}`,
+    `2. Local Hook:\n${engHook}`,
+    `3. Tell the Problem:\n"${engProblem}"`,
+    `4. See the Solution:\n"${engSolution}"`,
+    `5. Local Proof:\n${engProof}`,
+    `6. Easy Close:\n${engClose}`,
   ].join('\n\n');
 
   return {

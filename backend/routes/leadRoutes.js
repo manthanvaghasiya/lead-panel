@@ -949,31 +949,33 @@ router.post('/:id/ai-calling-kit', async (req, res) => {
         generationConfig: { responseMimeType: 'application/json' },
       });
       const prompt = `You are Manthan at Webiox Digital Solution (${portfolioMatch.agencyUrl}).
-Generate a complete, ultra-practical cold-calling kit for this business lead so Manthan can glance at it on screen while calling and speak naturally with high conversion.
+Generate a deeply personalized, one-of-a-kind cold-calling kit specifically written for THIS exact business so Manthan sounds natural and uniquely prepared on the call.
 
 Lead Details:
 - Business Name: ${lead.name}
 - Owner / Contact: ${lead.ownerName || 'Owner / Team'}
 - Category: ${lead.businessType || 'Business'}
-- City: ${lead.city || 'India'}
+- Locality / City: ${lead.address || lead.city || 'India'} (${lead.city || ''})
+- Ask For / Origin: ${lead.source || 'Website'} | ${lead.leadOrigin || ''}
 - Google Rating & Reviews: ${lead.socials?.rating || '-'}★ (${lead.socials?.reviews || '0'} reviews)
 - Instagram: ${lead.socials?.instagram || 'None'} | IG Followers: ${lead.socials?.instagramFollowers || 'Not listed'}
 - YouTube Subs: ${lead.socials?.youtubeSubscribers || 'None'}
 - Current Website: ${lead.website || 'None / No standalone website'}
-- Existing Pitch Note: ${lead.socials?.summary || 'None'}
+- Existing Facts / Pitch Note: ${lead.socials?.leadFacts || ''} | ${lead.socials?.summary || 'None'}
 
 Relevant Webiox Demo / Reference Links (${portfolioMatch.categoryLabel}):
 ${linksText || `- ${portfolioMatch.agencyUrl}`}
 
 Return ONE valid JSON object with these exact 4 keys:
 {
-  "leadFacts": "3-4 crisp bullet facts about this business to catch their attention on the call (reviews, rating, IG/YT presence, website gap, local strength).",
-  "whatToBuild": "Specific Webiox deliverable we can build for this business (features + how it solves their manual DM/call bottleneck + 1-2 matching URLs).",
-  "callScriptEnglish": "Point-wise English VIP business script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
-  "callScriptGujarati": "Point-wise Gujarati (in clean Roman Gujarati like 'Namaste ... kem cho?') businessman script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n..."
+  "leadFacts": "3-4 crisp bullet facts about this specific business to catch their attention on the call (reviews, rating, exact locality, IG/YT presence, website gap).",
+  "whatToBuild": "Specific Webiox deliverable tailored strictly to this business (exact features solving their workflow bottleneck + 1-2 matching URLs).",
+  "callScriptEnglish": "Bespoke, non-generic English VIP business script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
+  "callScriptGujarati": "Bespoke, conversational Gujarati (in clean Roman Gujarati) businessman script tailored to THIS business's locality, numbers, and bottleneck — formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n..."
 }
 
 Rules:
+- EVERY lead must get unique wording tailored to its specific business name, owner, locality, website status (e.g. third-party carshops.app/grexa.site vs Instagram-only vs zero site), and exact niche pain point — NEVER output generic cookie-cutter lines.
 - Only call links labeled 'our live client project' our own work; call 'live design reference' links sample/reference designs.
 - Do NOT put placeholder brackets like [Name] or [Your Name]; use Manthan / Webiox and the lead's real details.`;
       return await model.generateContent(prompt);

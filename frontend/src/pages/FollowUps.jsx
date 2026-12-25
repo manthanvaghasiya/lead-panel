@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit, User, BellRing, Send } from 'lucide-react';
+import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit, User, BellRing, ScrollText } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 import { getLeads, deleteLead, updateLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, buildDemoLinksWhatsAppMessage, openWhatsAppChat, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
+import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
+import WhatsAppMessageToggle from '../components/WhatsAppMessageToggle';
 import { ViewLogsModal, AddCallLogModal, getLeadId } from './LeadsList';
 
 function FollowUps() {
@@ -16,6 +18,7 @@ function FollowUps() {
   const [viewLogsLead, setViewLogsLead] = useState(null);
   const [logModalLead, setLogModalLead] = useState(null);
   const [editModalLead, setEditModalLead] = useState(null);
+  const [scriptModalLead, setScriptModalLead] = useState(null);
   const [contactActionLead, setContactActionLead] = useState(null);
   const [contactActionType, setContactActionType] = useState(null);
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
@@ -50,11 +53,6 @@ function FollowUps() {
       if (type === 'call') window.location.href = `tel:${numbers[0]}`;
       if (type === 'whatsapp') {
         if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
-          setWhatsappToastLead(lead);
-        }
-      }
-      if (type === 'demo') {
-        if (openWhatsAppChat(numbers[0], buildDemoLinksWhatsAppMessage(lead))) {
           setWhatsappToastLead(lead);
         }
       }
@@ -278,16 +276,16 @@ function FollowUps() {
                         <button 
                           onClick={(e) => handleContactClick(e, lead, 'whatsapp')}
                           className="p-1.5 bg-green-50 text-green-600 rounded-md hover:bg-green-100 transition-colors border border-green-200 shadow-sm"
-                          title="WhatsApp Pitch"
+                          title="WhatsApp"
                         >
                           <FaWhatsapp size={14} />
                         </button>
                         <button
-                          onClick={(e) => handleContactClick(e, lead, 'demo')}
-                          className="p-1.5 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition-colors shadow-sm"
-                          title="Send Demo Links on WhatsApp"
+                          onClick={() => setScriptModalLead(lead)}
+                          className="p-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-800 transition-colors shadow-sm"
+                          title="Show Full Call Script"
                         >
-                          <Send size={12} />
+                          <ScrollText size={12} />
                         </button>
                         <button 
                           onClick={() => setEditModalLead(lead)}
@@ -417,7 +415,7 @@ function FollowUps() {
                   <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={15} /></button>
                   <button onClick={() => handleDeleteLead(lead._id)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-red-50 text-red-600 rounded-lg border border-red-200 shadow-sm" title="Delete Lead"><Trash2 size={16} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
-                  <button onClick={(e) => handleContactClick(e, lead, 'demo')} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-emerald-600 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Send Demo Links"><Send size={13} /> Demo</button>
+                  <button onClick={() => setScriptModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
                   <button onClick={() => setEditModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-amber-50 text-amber-600 rounded-lg border border-amber-200 shadow-sm" title="Edit Lead"><Edit size={16} /></button>
                   <button onClick={() => setLogModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Log Call"><MessageSquarePlus size={16} /></button>
                   <Link to={`/leads/${leadId}`} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-slate-800 text-white rounded-lg shadow-sm" title="View Details"><Eye size={16} /></Link>
@@ -432,8 +430,9 @@ function FollowUps() {
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-6 h-full overflow-y-auto pb-10">
-      <div className="flex justify-between items-end mb-2">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
         <h1 className="text-2xl font-bold text-slate-800">Follow-ups</h1>
+        <WhatsAppMessageToggle />
       </div>
 
       {overdue.length > 0 && (
@@ -528,6 +527,20 @@ function FollowUps() {
           onClose={() => {
             setContactActionLead(null);
             setContactActionType(null);
+          }}
+        />
+      )}
+
+      {/* Full Call Script Modal */}
+      {scriptModalLead && (
+        <CallScriptModal
+          lead={scriptModalLead}
+          onClose={() => setScriptModalLead(null)}
+          onLeadUpdated={(updatedLead) => {
+            if (updatedLead?._id) {
+              setLeads(prev => prev.map(l => getLeadId(l) === getLeadId(updatedLead) ? updatedLead : l));
+              setScriptModalLead(updatedLead);
+            }
           }}
         />
       )}

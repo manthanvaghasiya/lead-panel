@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo, useContext, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User, Lightbulb, Wrench, Check, FileCheck2, BellRing } from 'lucide-react';
+import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User, Lightbulb, Wrench, Check, FileCheck2, BellRing, ScrollText } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildDemoLinksWhatsAppMessage, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
+import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
+import WhatsAppMessageToggle from '../components/WhatsAppMessageToggle';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import ReminderScheduleFields from '../components/ReminderScheduleFields';
 
@@ -22,6 +24,7 @@ function LeadDetail() {
   const [loading, setLoading] = useState(!cachedMatch);
   const [error, setError] = useState(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   
   // Call Log Form
@@ -1194,15 +1197,13 @@ function LeadDetail() {
 
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
-                      1-Tap Follow-Up & Proposal:
-                    </span>
+                    <WhatsAppMessageToggle />
                     <button
                       type="button"
-                      onClick={() => handleSendCustomWhatsApp(buildDemoLinksWhatsAppMessage(lead))}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors"
+                      onClick={() => setIsScriptModalOpen(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shadow-xs transition-colors"
                     >
-                      <FaWhatsapp size={12} /> Demo Links
+                      <ScrollText size={12} /> Full Call Script
                     </button>
                     <button
                       type="button"
@@ -1748,6 +1749,16 @@ function LeadDetail() {
             }}
           />
         </Suspense>
+      )}
+
+      {isScriptModalOpen && (
+        <CallScriptModal
+          lead={lead}
+          onClose={() => setIsScriptModalOpen(false)}
+          onLeadUpdated={(updatedLead) => {
+            if (updatedLead) setLead(updatedLead);
+          }}
+        />
       )}
 
       {contactActionType && (

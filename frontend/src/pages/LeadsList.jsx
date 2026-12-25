@@ -5,12 +5,14 @@ import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extr
 import { useScrollRestore } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
+import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
+import WhatsAppMessageToggle from '../components/WhatsAppMessageToggle';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import ReminderScheduleFields from '../components/ReminderScheduleFields';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
-import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe, User, BellRing } from 'lucide-react';
+import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe, User, BellRing, ScrollText } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube, FaFacebook, FaLinkedin } from 'react-icons/fa';
 
 const toExternalUrl = (raw, platform = '') => {
@@ -105,6 +107,7 @@ function LeadsList() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [viewLogsLead, setViewLogsLead] = useState(null);
   const [logModalLead, setLogModalLead] = useState(null);
+  const [scriptModalLead, setScriptModalLead] = useState(null);
   const [contactActionLead, setContactActionLead] = useState(null);
   const [contactActionType, setContactActionType] = useState(null);
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
@@ -471,34 +474,37 @@ function LeadsList() {
 
 
 
-      {/* Quick Calling Filter Tabs (Horizontal swipe strip on mobile) */}
-      <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
-        {[
-          { key: 'all', label: 'All Active', count: quickTabCounts.all },
-          { key: 'new', label: '✨ New To Call', count: quickTabCounts.new },
-          { key: 'hot', label: '🔥 Hot Priority', count: quickTabCounts.hot },
-          { key: 'today', label: '📅 Due Today', count: quickTabCounts.today },
-          { key: 'no_website', label: '🚫 No Website', count: quickTabCounts.no_website },
-          { key: 'top_rated', label: '⭐ 4.5★+', count: quickTabCounts.top_rated },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setQuickTab(tab.key)}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
-              quickTab === tab.key
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
-            }`}
-          >
-            <span>{tab.label}</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-              quickTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-            }`}>
-              {tab.count}
-            </span>
-          </button>
-        ))}
+      {/* Quick Calling Filter Tabs & WhatsApp Message Tick */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap sm:overflow-visible">
+          {[
+            { key: 'all', label: 'All Active', count: quickTabCounts.all },
+            { key: 'new', label: '✨ New To Call', count: quickTabCounts.new },
+            { key: 'hot', label: '🔥 Hot Priority', count: quickTabCounts.hot },
+            { key: 'today', label: '📅 Due Today', count: quickTabCounts.today },
+            { key: 'no_website', label: '🚫 No Website', count: quickTabCounts.no_website },
+            { key: 'top_rated', label: '⭐ 4.5★+', count: quickTabCounts.top_rated },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setQuickTab(tab.key)}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                quickTab === tab.key
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                quickTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+              }`}>
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+        <WhatsAppMessageToggle className="self-start sm:self-auto" />
       </div>
 
       {/* Leads Table (Desktop) */}
@@ -859,6 +865,13 @@ function LeadsList() {
                         >
                           <FaWhatsapp size={14} />
                         </button>
+                        <button
+                          onClick={() => setScriptModalLead(lead)}
+                          className="p-1.5 bg-slate-900 text-white rounded-md hover:bg-slate-800 transition-colors shadow-sm"
+                          title="Show Full Call Script"
+                        >
+                          <ScrollText size={13} />
+                        </button>
                         <button 
                           onClick={() => setLogModalLead(lead)}
                           className="p-1.5 bg-indigo-50 text-indigo-600 rounded-md hover:bg-indigo-100 transition-colors border border-indigo-200 shadow-sm"
@@ -1141,6 +1154,7 @@ function LeadsList() {
                   }} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-cyan-50 text-cyan-600 rounded-lg border border-cyan-200 shadow-sm" title="Google Search"><Search size={15} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'call')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-blue-50 text-blue-600 rounded-lg border border-blue-200 shadow-sm" title="Call"><FaPhoneAlt size={14} /></button>
                   <button onClick={(e) => handleContactClick(e, lead, 'whatsapp')} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-green-50 text-green-600 rounded-lg border border-green-200 shadow-sm" title="WhatsApp"><FaWhatsapp size={17} /></button>
+                  <button onClick={() => setScriptModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center px-2.5 py-2 bg-slate-900 text-white rounded-lg shadow-sm text-[11px] font-bold gap-1" title="Show Full Call Script"><ScrollText size={13} /> Script</button>
                   <button onClick={() => setLogModalLead(lead)} className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-200 shadow-sm" title="Add Follow-up"><MessageSquarePlus size={16} /></button>
                   <Link
                     to={`/leads/${leadId}`}
@@ -1217,6 +1231,20 @@ function LeadsList() {
           onClose={() => {
             setContactActionLead(null);
             setContactActionType(null);
+          }}
+        />
+      )}
+
+      {/* Full Call Script Modal */}
+      {scriptModalLead && (
+        <CallScriptModal
+          lead={scriptModalLead}
+          onClose={() => setScriptModalLead(null)}
+          onLeadUpdated={(updatedLead) => {
+            if (updatedLead?._id) {
+              setLeads(prev => prev.map(l => getLeadId(l) === getLeadId(updatedLead) ? updatedLead : l));
+              setScriptModalLead(updatedLead);
+            }
           }}
         />
       )}
