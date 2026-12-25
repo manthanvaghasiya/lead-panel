@@ -48,14 +48,20 @@ function Pipeline() {
     setLastActiveLeadId(getLeadId(lead));
     saveScrollNow('main-scroll-container');
     const numbers = extractMobileNumbers(lead.mobile);
+    if (numbers.length === 0) {
+      alert('No valid mobile number found.');
+      return;
+    }
+    if (type === 'whatsapp') {
+      setContactActionLead(lead);
+      setContactActionType('whatsapp');
+      return;
+    }
     if (numbers.length > 1) {
       setContactActionLead(lead);
       setContactActionType(type);
-    } else if (numbers.length === 1) {
-      if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead));
-    } else {
-      alert('No valid mobile number found.');
+    } else if (type === 'call') {
+      window.location.href = `tel:${numbers[0]}`;
     }
   };
 
@@ -343,6 +349,11 @@ function Pipeline() {
         <SelectContactModal 
           lead={contactActionLead}
           actionType={contactActionType}
+          onWhatsAppOpened={(targetLead) => {
+            const lid = getLeadId(targetLead);
+            setLeads(prev => prev.map(l => getLeadId(l) === lid ? { ...l, whatsappSent: true } : l));
+            updateLead(lid, { whatsappSent: true }).catch(() => {});
+          }}
           onClose={() => {
             setContactActionLead(null);
             setContactActionType(null);

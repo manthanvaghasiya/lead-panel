@@ -62,6 +62,7 @@ function LeadDetail() {
   const [tagInput, setTagInput] = useState('');
 
   const [contactActionType, setContactActionType] = useState(null);
+  const [contactMessageType, setContactMessageType] = useState('pitch');
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
 
   useScrollRestore('main-scroll-container', loading, id);
@@ -376,23 +377,24 @@ function LeadDetail() {
     }
   };
 
-  const handleContactClick = (e, type) => {
+  const handleContactClick = (e, type, msgType = 'pitch') => {
     e.preventDefault();
     setLastActiveLeadId(id);
     saveScrollNow('main-scroll-container');
     const numbers = extractMobileNumbers(lead.mobile);
+    if (numbers.length === 0) {
+      alert('No valid mobile number found.');
+      return;
+    }
+    if (type === 'whatsapp') {
+      setContactMessageType(msgType);
+      setContactActionType('whatsapp');
+      return;
+    }
     if (numbers.length > 1) {
       setContactActionType(type);
-    } else if (numbers.length === 1) {
-      if (type === 'call') window.location.href = `tel:${numbers[0]}`;
-      if (type === 'whatsapp') {
-        if (openWhatsAppChat(numbers[0], getLeadWhatsAppMessage(lead))) {
-          markWhatsAppSent(true);
-          setWhatsappToastLead({ ...lead, whatsappSent: true });
-        }
-      }
-    } else {
-      alert('No valid mobile number found.');
+    } else if (type === 'call') {
+      window.location.href = `tel:${numbers[0]}`;
     }
   };
 
@@ -1226,21 +1228,21 @@ function LeadDetail() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleSendCustomWhatsApp(buildGentleNudgeWhatsAppMessage(lead))}
+                      onClick={(e) => handleContactClick(e, 'whatsapp', 'nudge')}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition-colors"
                     >
                       <Clock size={11} /> 24h Nudge
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleSendCustomWhatsApp(buildPostCallSummaryWhatsAppMessage(lead))}
+                      onClick={(e) => handleContactClick(e, 'whatsapp', 'recap')}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 text-[11px] font-bold transition-colors"
                     >
                       <PhoneCall size={11} /> After-Call Recap
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleSendCustomWhatsApp(buildMiniProposalWhatsAppMessage(lead))}
+                      onClick={(e) => handleContactClick(e, 'whatsapp', 'proposal')}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-xs transition-colors"
                     >
                       <FileCheck2 size={12} /> Send Proposal
@@ -1784,11 +1786,15 @@ function LeadDetail() {
         <SelectContactModal 
           lead={lead}
           actionType={contactActionType}
+          messageType={contactMessageType}
           onWhatsAppOpened={() => {
             markWhatsAppSent(true);
             setWhatsappToastLead({ ...lead, whatsappSent: true });
           }}
-          onClose={() => setContactActionType(null)}
+          onClose={() => {
+            setContactActionType(null);
+            setContactMessageType('pitch');
+          }}
         />
       )}
 

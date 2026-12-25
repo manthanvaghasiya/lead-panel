@@ -5,7 +5,8 @@ import { Users, PhoneCall, CheckCircle, TrendingUp, AlertCircle, Clock, ArrowRig
 import { getLeads, getCachedLeads, updateLead } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
 import { getLeadId, AddCallLogModal } from './LeadsList';
-import { openWhatsAppChat, getLeadWhatsAppMessage, shouldShowDeptBadge, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, shouldShowDeptBadge, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
+import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area } from 'recharts';
@@ -22,6 +23,7 @@ function Dashboard() {
     }
   });
   const [whatsappToastLead, setWhatsappToastLead] = useState(null);
+  const [whatsappPickerLead, setWhatsappPickerLead] = useState(null);
   const [logModalLead, setLogModalLead] = useState(null);
   const [lastActiveId, setLastActiveId] = useState(() => getLastActiveLeadId());
 
@@ -527,15 +529,14 @@ function Dashboard() {
                           onClick={(e) => {
                             e.stopPropagation();
                             markDashLeadInteracted(lid);
-                            if (!openWhatsAppChat(lead.mobile, getLeadWhatsAppMessage(lead))) {
+                            if (extractMobileNumbers(lead.mobile).length === 0) {
                               alert('No valid mobile number found.');
                               return;
                             }
-                            handleToggleWhatsAppSent(lead, true);
-                            setWhatsappToastLead({ ...lead, whatsappSent: true });
+                            setWhatsappPickerLead(lead);
                           }}
                           className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0"
-                          title="WhatsApp"
+                          title="WhatsApp (Gujarati / English)"
                         >
                           <svg className="w-[16px] h-[16px]" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.391.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824zm-3.423-14.416c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm.029 18.88c-1.161 0-2.305-.292-3.318-.844l-3.677.964.984-3.595c-.607-1.052-.927-2.246-.926-3.468.001-3.825 3.113-6.937 6.937-6.937 3.825 0 6.938 3.112 6.938 6.937 0 3.825-3.113 6.938-6.938 6.938z"/></svg>
                           <span className="sm:hidden">WA</span>
@@ -660,6 +661,18 @@ function Dashboard() {
               fetchLeads();
             }
           }}
+        />
+      )}
+
+      {whatsappPickerLead && (
+        <SelectContactModal
+          lead={whatsappPickerLead}
+          actionType="whatsapp"
+          onWhatsAppOpened={(targetLead) => {
+            handleToggleWhatsAppSent(targetLead, true);
+            setWhatsappToastLead({ ...targetLead, whatsappSent: true });
+          }}
+          onClose={() => setWhatsappPickerLead(null)}
         />
       )}
 

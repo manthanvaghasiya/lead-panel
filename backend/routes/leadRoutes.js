@@ -980,12 +980,14 @@ Lead Details:
 Relevant Webiox Demo / Reference Links (${portfolioMatch.categoryLabel}):
 ${linksText || `- ${portfolioMatch.agencyUrl}`}
 
-Return ONE valid JSON object with these exact 4 keys:
+Return ONE valid JSON object with these exact 6 keys:
 {
   "leadFacts": "3-4 crisp bullet facts about this specific business to catch their attention on the call (reviews, rating, exact locality, IG/YT presence, website gap).",
   "whatToBuild": "Specific Webiox deliverable tailored strictly to this business (exact features solving their workflow bottleneck + 1-2 matching URLs).",
   "callScriptEnglish": "Bespoke, non-generic English VIP business script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
-  "callScriptGujarati": "Bespoke, conversational Gujarati (in clean Roman Gujarati) businessman script tailored to THIS business's locality, numbers, and bottleneck — formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n..."
+  "callScriptGujarati": "Bespoke, conversational Gujarati (in clean Roman Gujarati) businessman script tailored to THIS business's locality, numbers, and bottleneck — formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
+  "whatsappMessage": "Point-wise English WhatsApp outreach pitch (short greeting + 2 bullets + matching URLs + short closing question + '— Manthan, Webiox').",
+  "whatsappMessageGujarati": "Point-wise Gujarati Unicode script (ગુજરાતી) WhatsApp outreach pitch for Gujarati businessmen (short greeting 'નમસ્તે ...' + 2 bullets + matching URLs + short closing question + '— મંથન, Webiox')."
 }
 
 Rules:
@@ -1007,6 +1009,12 @@ Rules:
     }
     if (parsed.callScriptGujarati) {
       lead.socials.callScriptGujarati = cleanExtractedStr(parsed.callScriptGujarati, 4000);
+    }
+    if (parsed.whatsappMessage) {
+      lead.socials.whatsappMessage = cleanExtractedStr(parsed.whatsappMessage, 1000);
+    }
+    if (parsed.whatsappMessageGujarati) {
+      lead.socials.whatsappMessageGujarati = cleanExtractedStr(parsed.whatsappMessageGujarati, 1000);
     }
 
     await lead.save();

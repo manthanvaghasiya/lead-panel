@@ -30,6 +30,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
       reviews: lead?.socials?.reviews || '',
       summary: lead?.socials?.summary || '',
       whatsappMessage: lead?.socials?.whatsappMessage || '',
+      whatsappMessageGujarati: lead?.socials?.whatsappMessageGujarati || '',
       hours: lead?.socials?.hours || '',
       emails: lead?.socials?.emails || '',
       phones: lead?.socials?.phones || '',
@@ -84,6 +85,7 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
           reviews: lead.socials?.reviews || '',
           summary: lead.socials?.summary || '',
           whatsappMessage: lead.socials?.whatsappMessage || '',
+          whatsappMessageGujarati: lead.socials?.whatsappMessageGujarati || '',
           hours: lead.socials?.hours || '',
           emails: lead.socials?.emails || '',
           phones: lead.socials?.phones || '',
@@ -570,13 +572,23 @@ export default function UpdateLeadModal({ lead, onClose, onSuccess }) {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Personalized WhatsApp Pitch</label>
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Personalized WhatsApp Pitch (English)</label>
                   <textarea
                     rows={3}
                     className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none"
                     value={formData.socials.whatsappMessage}
                     onChange={e => setFormData({...formData, socials: {...formData.socials, whatsappMessage: e.target.value}})}
-                    placeholder="Pre-filled WhatsApp outreach message for this lead"
+                    placeholder="Pre-filled English WhatsApp outreach message for this lead"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Personalized WhatsApp Pitch (Gujarati)</label>
+                  <textarea
+                    rows={3}
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs focus:border-slate-800 focus:outline-none"
+                    value={formData.socials.whatsappMessageGujarati}
+                    onChange={e => setFormData({...formData, socials: {...formData.socials, whatsappMessageGujarati: e.target.value}})}
+                    placeholder="Pre-filled Gujarati WhatsApp outreach message for this lead"
                   />
                 </div>
               </div>

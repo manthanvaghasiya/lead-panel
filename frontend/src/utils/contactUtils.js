@@ -142,15 +142,27 @@ export const formatWhatsAppPointWise = (rawMessage) => {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
-export const getLeadWhatsAppMessage = (lead) => {
-  const custom = lead?.socials?.whatsappMessage;
-  if (typeof custom === 'string' && custom.trim()) {
-    return formatWhatsAppPointWise(custom.trim());
+export const containsGujaratiScript = (text = '') => /[\u0A80-\u0AFF]/.test(String(text || ''));
+
+export const getLeadWhatsAppMessage = (lead, lang = 'english') => {
+  const targetLang = String(lang || 'english').toLowerCase() === 'gujarati' ? 'gujarati' : 'english';
+  const savedEn = typeof lead?.socials?.whatsappMessage === 'string' ? lead.socials.whatsappMessage.trim() : '';
+  const savedGu = typeof lead?.socials?.whatsappMessageGujarati === 'string' ? lead.socials.whatsappMessageGujarati.trim() : '';
+
+  if (targetLang === 'gujarati') {
+    if (savedGu) return formatWhatsAppPointWise(savedGu);
+    if (savedEn && containsGujaratiScript(savedEn)) return formatWhatsAppPointWise(savedEn);
+    return buildPersonalizedWhatsAppPitch(lead, 'gujarati');
+  }
+
+  if (savedEn && !containsGujaratiScript(savedEn)) {
+    return formatWhatsAppPointWise(savedEn);
   }
   if (lead?.businessType && !/car|auto|motor|showroom|driving|vehicle/i.test(lead.businessType)) {
-    return buildPersonalizedWhatsAppPitch(lead);
+    return buildPersonalizedWhatsAppPitch(lead, 'english');
   }
-  return defaultWhatsappMessage;
+  if (!lead?.businessType) return buildPersonalizedWhatsAppPitch(lead, 'english');
+  return buildPersonalizedWhatsAppPitch(lead, 'english');
 };
 
 export const openWhatsAppChat = (mobile, message = '') => {
@@ -160,10 +172,11 @@ export const openWhatsAppChat = (mobile, message = '') => {
   return true;
 };
 
-export const buildPersonalizedWhatsAppPitch = (lead) => {
-  const name = (lead?.name || '').trim() || 'your business';
+export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english') => {
+  const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
+  const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
   const rawOwner = (lead?.ownerName || '').trim();
-  let greetingName = `${name} team`;
+  let greetingName = isGujarati ? `${name} ટીમ` : `${name} team`;
   if (rawOwner) {
     const cleanedOwner = rawOwner
       .replace(/\/\s*management/i, '')
@@ -173,14 +186,76 @@ export const buildPersonalizedWhatsAppPitch = (lead) => {
     }
   }
 
-  const rating = (lead?.socials?.rating ?? lead?.rating ?? '').toString().trim();
+  const rating = (lead?.socials?.rating ?? lead?.rating ?? '').toString().replace(/(\/.*|out of.*)/gi, '').trim();
   const reviews = (lead?.socials?.reviews ?? lead?.reviews ?? '').toString().trim();
   const rawIgFollowers = (lead?.socials?.instagramFollowers ?? lead?.instagramFollowers ?? '').toString().trim();
   const igFollowers = /unverified|ig blocked|ig link/i.test(rawIgFollowers) ? '' : rawIgFollowers;
   const website = (lead?.website || '').trim();
+  const city = (lead?.city || '').trim();
   const summary = (lead?.socials?.summary ?? lead?.summary ?? '').toString().trim();
   const businessType = (lead?.businessType || '').trim();
   const source = (lead?.source || '').trim();
+  const catLower = `${businessType} ${summary}`.toLowerCase();
+
+  const wLower = website.toLowerCase();
+  const hasNoStandaloneSite = !website || /^none\b/i.test(wLower) || wLower === 'no website' || wLower === 'instagram only' || wLower === 'wa group only' || wLower === 'yt only' || /carshops\.app|grexa\.site|sites\.google\.com|linktr\.ee/i.test(wLower);
+
+  const portfolioMatch = getMatchingPortfolioLinks(businessType, source, summary);
+  const sampleLinks = (portfolioMatch.links || []).slice(0, 2);
+  const linkLines = [];
+  if (sampleLinks.length > 0) {
+    sampleLinks.forEach((l) => {
+      if (isGujarati) {
+        linkLines.push(`• ${l.isOwn ? 'અમારું લાઈવ કામ' : 'ડિઝાઇન રેફરન્સ'} (${l.title}): ${l.url}`);
+      } else {
+        linkLines.push(`• ${l.isOwn ? 'Live work' : 'Reference sample'}: ${l.url}`);
+      }
+    });
+  }
+  if (!linkLines.some((l) => l.includes(portfolioMatch.agencyUrl))) {
+    linkLines.push(isGujarati ? `• અમારી વેબસાઇટ: ${portfolioMatch.agencyUrl}` : `• Agency: ${portfolioMatch.agencyUrl}`);
+  }
+
+  if (isGujarati) {
+    const guProof = [];
+    if (rating && reviews) guProof.push(`${rating}★ (${reviews} Google રિવ્યુ)`);
+    else if (rating) guProof.push(`${rating}★ Google રેટિંગ`);
+    if (igFollowers) guProof.push(`${igFollowers} Instagram ફોલોઅર્સ`);
+
+    const noticedLine = guProof.length
+      ? `${name}${city ? ` (${city})` : ''} પાસે ${guProof.join(' અને ')} છે — ${hasNoStandaloneSite ? 'પણ પોતાની અલગ બિઝનેસ વેબસાઇટ નથી.' : 'અને તેને વધુ ફાસ્ટ ઓનલાઈન સિસ્ટમથી ડબલ કરી શકાય છે.'}`
+      : `${name}${city ? ` (${city})` : ''} ની પ્રોફાઇલ જોઈ — ${hasNoStandaloneSite ? 'પોતાની વેબસાઇટ ન હોવાથી ઘણી ઇન્ક્વાયરી મિસ થાય છે.' : 'બિઝનેસ માટે સ્માર્ટ ઓનલાઈન ઓટોમેશનની સારી તક છે.'}`;
+
+    let guBuildLine = `અમે કોઈ એડ્સ કે માર્કેટિંગ નથી વેચતા — અમે ${name} માટે ફાસ્ટ મોબાઈલ વેબસાઇટ અને ઓટોમેટિક WhatsApp ઇન્ક્વાયરી CRM બનાવી આપીએ છીએ.`;
+    if (/self.?drive|car\s*rental|wedding\s*car/i.test(catLower)) {
+      guBuildLine = `અમે ${name} માટે લાઈવ ગાડી અવેલેબિલિટી કેલેન્ડર, ઓનલાઈન બુકિંગ અને ઓટોમેટિક WhatsApp એલર્ટ વાળી વેબસાઇટ બનાવી આપીએ છીએ.`;
+    } else if (/car|auto|motor|showroom/i.test(catLower)) {
+      guBuildLine = `અમે ટોપ કાર શોરૂમ્સ માટે લાઈવ સ્ટોક ફિલ્ટર, EMI કેલ્ક્યુલેટર અને WhatsApp CRM વાળું ડિજિટલ શોરૂમ બનાવીએ છીએ.`;
+    } else if (/astro|tarot|vastu|jyotish|numerolog/i.test(catLower)) {
+      guBuildLine = `અમે એપોઈન્ટમેન્ટ સ્લોટ બુકિંગ, ઓનલાઈન પેમેન્ટ (Razorpay/UPI) અને ઓટોમેટિક WhatsApp રિમાઈન્ડર વાળું કન્સલ્ટેશન પોર્ટલ બનાવીએ છીએ.`;
+    } else if (/wedding|banquet|mandap|event|decor/i.test(catLower)) {
+      guBuildLine = `અમે પ્રીમિયમ ઇવેન્ટ ગેલેરી, ડેટ અવેલેબિલિટી ચેક અને બજેટ-ફિલ્ટર્ડ WhatsApp ઇન્ક્વાયરી સિસ્ટમ બનાવી આપીએ છીએ.`;
+    } else if (/bridal|saree|ethnic|boutique|fashion|lehenga/i.test(catLower)) {
+      guBuildLine = `અમે ફાસ્ટ ડિજિટલ કેટલોગ, વિડિયો-કોલ એપોઈન્ટમેન્ટ બુકિંગ અને WhatsApp ઓર્ડર ફ્લો બનાવી આપીએ છીએ.`;
+    } else if (/interior|architect|real\s*estate|property|estate/i.test(catLower)) {
+      guBuildLine = `અમે પ્રોજેક્ટ પોર્ટફોલિયો, બજેટ/લોકેશન ફિલ્ટર અને સીધી સાઈટ-વિઝિટ WhatsApp બુકિંગ સિસ્ટમ બનાવી આપીએ છીએ.`;
+    }
+
+    const guLines = [
+      `જય શ્રી કૃષ્ણ / નમસ્તે ${greetingName}, હું મંથન — Webiox Digital Solution (સુરત) માંથી.`,
+      '',
+      `• ખાસ નોંધ: ${noticedLine}`,
+      `• અમે શું બનાવીએ છીએ: ${guBuildLine}`,
+      '',
+      `🔗 અમારા લાઈવ ઉદાહરણો:`,
+      ...linkLines,
+      '',
+      `શું તમે 2 મિનિટ આ લાઈવ ડેમો જોઈ શકો? અનુકૂળ હોય તો કાલે 5 મિનિટ ફોન પર વાત કરીએ.`,
+      `— મંથન, Webiox`,
+    ];
+    const guMsg = guLines.join('\n');
+    return guMsg.length > 980 ? `${guMsg.slice(0, 977)}...` : guMsg;
+  }
 
   const proofParts = [];
   if (rating && reviews) {
@@ -193,9 +268,8 @@ export const buildPersonalizedWhatsAppPitch = (lead) => {
   }
 
   let siteGap = '';
-  const wLower = website.toLowerCase();
-  if (!website || /^none\b/i.test(wLower) || wLower === 'no website' || wLower === 'instagram only' || wLower === 'wa group only' || wLower === 'yt only') {
-    siteGap = proofParts.length ? ', yet no standalone website' : ' doesn\'t have a standalone website yet';
+  if (hasNoStandaloneSite) {
+    siteGap = proofParts.length ? (website ? ` (currently on ${website}, no own domain)` : ', yet no standalone website') : ' doesn\'t have a standalone website yet';
   } else if (website) {
     siteGap = ` (currently on ${website})`;
   }
@@ -213,19 +287,6 @@ export const buildPersonalizedWhatsAppPitch = (lead) => {
     } else {
       solutionLine = summary.length > 180 ? `${summary.slice(0, 177).trim()}...` : summary;
     }
-  }
-
-  const portfolioMatch = getMatchingPortfolioLinks(businessType, source, summary);
-  const sampleLinks = (portfolioMatch.links || []).slice(0, 2);
-  const linkLines = [];
-  if (sampleLinks.length > 0) {
-    const ownLinks = sampleLinks.filter((l) => l.isOwn);
-    const refLinks = sampleLinks.filter((l) => !l.isOwn);
-    ownLinks.forEach((l) => linkLines.push(`• Live work: ${l.url}`));
-    refLinks.forEach((l) => linkLines.push(`• Reference sample: ${l.url}`));
-  }
-  if (!linkLines.some((l) => l.includes(portfolioMatch.agencyUrl))) {
-    linkLines.push(`• Agency: ${portfolioMatch.agencyUrl}`);
   }
 
   const lines = [
@@ -668,16 +729,29 @@ export const buildDemoLinksWhatsAppMessage = (lead) => {
   ].join('\n');
 };
 
-export const buildGentleNudgeWhatsAppMessage = (lead) => {
-  const name = (lead?.name || '').trim() || 'your business';
-  const owner = getCleanOwnerName(lead?.ownerName) || `${name} team`;
+export const buildGentleNudgeWhatsAppMessage = (lead, lang = 'english') => {
+  const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
+  const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
+  const owner = getCleanOwnerName(lead?.ownerName) || (isGujarati ? `${name} ટીમ` : `${name} team`);
   const city = (lead?.city || '').trim();
   const rating = lead?.socials?.rating ? `${String(lead.socials.rating).replace(/(\/.*|out of.*)/gi, '').trim()}★` : '';
   const portfolioMatch = getMatchingPortfolioLinks(lead?.businessType, lead?.source, lead?.socials?.summary);
   const primaryLink = portfolioMatch.links?.[0]?.url || portfolioMatch.agencyUrl;
 
+  if (isGujarati) {
+    return [
+      `નમસ્તે ${owner}, કેમ છો? હું મંથન — Webiox સુરત માંથી.`,
+      '',
+      `• ${name}${rating ? ` (${rating} રેટિંગ)` : ''} માટે મોકલેલા ડેમો કોન્સેપ્ટ પર એક નાનું ફોલો-અપ.`,
+      `• લાઈવ રેફરન્સ લિંક: ${primaryLink}`,
+      '',
+      `આજે કે કાલે જ્યારે ફ્રી હોય ત્યારે માત્ર 2 મિનિટ વાત કરી શકીએ?`,
+      `— મંથન, Webiox`,
+    ].join('\n');
+  }
+
   return [
-    `Namaste ${owner}, kem cho? Manthan from Webiox${city ? ` (Surat)` : ''}.`,
+    `Namaste ${owner}, Manthan here from Webiox${city ? ` (Surat)` : ''}.`,
     '',
     `• Gentle follow-up on the demo concept I shared for ${name}${rating ? ` (${rating} rated)` : ''}.`,
     `• Live reference link: ${primaryLink}`,
@@ -687,16 +761,31 @@ export const buildGentleNudgeWhatsAppMessage = (lead) => {
   ].join('\n');
 };
 
-export const buildPostCallSummaryWhatsAppMessage = (lead) => {
-  const name = (lead?.name || '').trim() || 'your business';
-  const owner = getCleanOwnerName(lead?.ownerName) || `${name} team`;
+export const buildPostCallSummaryWhatsAppMessage = (lead, lang = 'english') => {
+  const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
+  const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
+  const owner = getCleanOwnerName(lead?.ownerName) || (isGujarati ? `${name} ટીમ` : `${name} team`);
   const whatToBuild = (lead?.socials?.whatToBuild || '').trim();
   const portfolioMatch = getMatchingPortfolioLinks(lead?.businessType, lead?.source, lead?.socials?.summary);
   const demoUrl = portfolioMatch.links?.[0]?.url || portfolioMatch.agencyUrl;
 
   const summaryScope = whatToBuild
     ? whatToBuild.split('\n')[0].trim()
-    : `Custom mobile-first website + automated WhatsApp lead flow for ${name}`;
+    : (isGujarati ? `${name} માટે કસ્ટમ મોબાઈલ વેબસાઇટ + WhatsApp CRM સિસ્ટમ` : `Custom mobile-first website + automated WhatsApp lead flow for ${name}`);
+
+  if (isGujarati) {
+    return [
+      `નમસ્તે ${owner}, હમણાં ફોન પર વાત કરવા બદલ ખૂબ આભાર!`,
+      '',
+      `આપણી વાત મુજબ ${name} માટેનો પ્લાન:`,
+      `• પ્લાન: ${summaryScope}`,
+      `• લાઈવ ડેમો લિંક: ${demoUrl}`,
+      `• પોર્ટફોલિયો: ${portfolioMatch.portfolioUrl}`,
+      '',
+      `એકવાર ડેમો ચેક કરીને "Yes" રિપ્લાય કરશો એટલે હું આગળનું કોટેશન અને ટાઈમલાઈન મોકલું.`,
+      `— મંથન, Webiox`,
+    ].join('\n');
+  }
 
   return [
     `Namaste ${owner}, thank you for speaking with me just now!`,
@@ -711,9 +800,10 @@ export const buildPostCallSummaryWhatsAppMessage = (lead) => {
   ].join('\n');
 };
 
-export const buildMiniProposalWhatsAppMessage = (lead) => {
-  const name = (lead?.name || '').trim() || 'your business';
-  const owner = getCleanOwnerName(lead?.ownerName) || `${name} team`;
+export const buildMiniProposalWhatsAppMessage = (lead, lang = 'english') => {
+  const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
+  const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
+  const owner = getCleanOwnerName(lead?.ownerName) || (isGujarati ? `${name} ટીમ` : `${name} team`);
   const category = (lead?.businessType || '').trim();
   const whatToBuild = (lead?.socials?.whatToBuild || '').trim();
   const portfolioMatch = getMatchingPortfolioLinks(category, lead?.source, lead?.socials?.summary);
@@ -725,15 +815,42 @@ export const buildMiniProposalWhatsAppMessage = (lead) => {
         .map((s) => s.replace(/^[•\-*]\s*/, '').trim())
         .filter((s) => s && !/^(Our Live Work|Design Reference):/i.test(s))
         .slice(0, 4)
-    : [
-        `Custom fast Next.js website tailored for ${name}`,
-        `Direct WhatsApp & instant inquiry capture`,
-        `Google Maps & mobile-first speed optimization`,
-      ];
+    : (isGujarati
+      ? [
+          `${name} માટે કસ્ટમ ફાસ્ટ વેબસાઇટ`,
+          `સીધું WhatsApp અને ઓનલાઈન ઇન્ક્વાયરી કેપ્ચર`,
+          `Google Maps અને મોબાઈલ સ્પીડ ઓપ્ટિમાઇઝેશન`,
+        ]
+      : [
+          `Custom fast Next.js website tailored for ${name}`,
+          `Direct WhatsApp & instant inquiry capture`,
+          `Google Maps & mobile-first speed optimization`,
+        ]);
 
   const linkLines = topLinks.map((l) => `• ${l.title}: ${l.url}`);
   if (linkLines.length === 0) {
     linkLines.push(`• Agency & Work: ${portfolioMatch.agencyUrl}`);
+  }
+
+  if (isGujarati) {
+    return [
+      `*WEBIOX ટેક પ્રપોઝલ — ${name.toUpperCase()}*`,
+      `બિઝનેસ / ઓનર: ${owner}${category ? ` (${category})` : ''}`,
+      '',
+      `*અમે શું બનાવી આપીશું:*`,
+      ...scopeItems.map((item) => `• ${item}`),
+      '',
+      `*લાઈવ ક્લાયન્ટ પ્રૂફ:*`,
+      ...linkLines,
+      `• વેબસાઇટ: ${portfolioMatch.agencyUrl}`,
+      '',
+      `*ડિલિવરી અને સેટઅપ:*`,
+      `• ફાસ્ટ ડિલિવરી: 5–10 દિવસ (ફુલ સેટઅપ + મોબાઈલ CRM તૈયાર)`,
+      `• કોઈ એડ્સ પિચ નહીં — માત્ર પ્યોર ટેક અને ઓટોમેશન`,
+      '',
+      `ફાઈનલ સ્કોપ અને બજેટ નક્કી કરવા 5 મિનિટ કોલ પર વાત કરીએ?`,
+      `— મંથન, Webiox Digital Solution`,
+    ].join('\n');
   }
 
   return [

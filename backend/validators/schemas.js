@@ -89,6 +89,7 @@ const socialsSchema = z.object({
   reviews: z.string().trim().max(50).optional().nullable().or(z.literal('')),
   summary: z.string().trim().max(2000).optional().nullable().or(z.literal('')),
   whatsappMessage: z.string().trim().max(1000).optional().nullable().or(z.literal('')),
+  whatsappMessageGujarati: z.string().trim().max(1000).optional().nullable().or(z.literal('')),
   leadFacts: z.string().trim().max(1500).optional().nullable().or(z.literal('')),
   whatToBuild: z.string().trim().max(1500).optional().nullable().or(z.literal('')),
   callScript: z.string().trim().max(4000).optional().nullable().or(z.literal('')),
