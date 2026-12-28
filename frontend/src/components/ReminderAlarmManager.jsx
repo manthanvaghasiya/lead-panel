@@ -16,6 +16,7 @@ import {
   triggerImmediateReminderNotification,
   getLeadReminderDateTime,
   playShortAlarmSound,
+  isImportantLeadReminder,
 } from '../utils/notificationAlarmService';
 import { extractMobileNumbers, formatReminderTimeDisplay, getCleanOwnerName } from '../utils/contactUtils';
 
@@ -40,7 +41,7 @@ export function ReminderBellControl() {
         dt: getLeadReminderDateTime(l),
       }))
       .filter((item) => item.dt && item.dt >= todayStart)
-      .sort((a, b) => Number(Boolean(b.lead.followupImportant)) - Number(Boolean(a.lead.followupImportant)) || a.dt - b.dt)
+      .sort((a, b) => Number(isImportantLeadReminder(b.lead)) - Number(isImportantLeadReminder(a.lead)) || a.dt - b.dt)
       .slice(0, 8);
 
     setUpcomingList(list);
@@ -53,7 +54,7 @@ export function ReminderBellControl() {
     return () => clearInterval(id);
   }, [refreshUpcoming]);
 
-  const importantCount = upcomingList.filter((i) => i.lead.followupImportant).length;
+  const importantCount = upcomingList.filter((i) => isImportantLeadReminder(i.lead)).length;
   const badgeCount = importantCount > 0 ? importantCount : upcomingList.length;
 
   const handleEnableNotifications = async () => {
@@ -103,10 +104,10 @@ export function ReminderBellControl() {
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
                   <AlarmClock size={14} className="text-amber-400" />
-                  Call & Meeting Alarms
+                  Reminders & Meeting Alarms
                 </h4>
                 <p className="text-[11px] text-slate-300 mt-0.5">
-                  {isNativeCapacitor() ? 'Android Native Alarms Active' : permStatus === 'granted' ? 'Notifications Enabled' : 'Enable browser alerts'}
+                  Alarms ring only for Meetings & Important work. Follow-ups notify quietly.
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -159,9 +160,13 @@ export function ReminderBellControl() {
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {lead.followupImportant && (
+                          {isImportantLeadReminder(lead) ? (
                             <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold border border-amber-200">
-                              🔔 IMPORTANT
+                              🔔 ALARM
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold border border-slate-200">
+                              Notify Only
                             </span>
                           )}
                           <span className="text-xs font-bold text-slate-900 truncate">{lead.name}</span>
@@ -211,16 +216,32 @@ export default function ReminderAlarmManager() {
     const due = findDueActiveReminder(list);
     if (!due) return;
 
-    markReminderFired(due.key);
+    if (Array.isArray(due.groupedItems) && due.groupedItems.length > 1) {
+      due.groupedItems.forEach((item) => markReminderFired(item.key));
+    } else {
+      markReminderFired(due.key);
+    }
     setActiveAlert(due);
 
     const timeLabel = due.lead.followupTime ? formatReminderTimeDisplay(due.lead.followupTime) : '10:00 AM';
     const owner = getCleanOwnerName(due.lead.ownerName);
+
+    if (Array.isArray(due.groupedItems) && due.groupedItems.length > 1) {
+      const namesPreview = due.groupedItems.slice(0, 3).map((i) => i.lead.name).join(', ');
+      const extraCount = due.groupedItems.length > 3 ? ` +${due.groupedItems.length - 3} more` : '';
+      await triggerImmediateReminderNotification(
+        `📋 ${due.groupedItems.length} Follow-ups Due (${timeLabel})`,
+        `${namesPreview}${extraCount}`,
+        { important: false }
+      );
+      return;
+    }
+
     const title = due.isImportant
-      ? `🔔 IMPORTANT REMINDER (${timeLabel}): ${due.lead.name}`
-      : `📞 Call Reminder (${timeLabel}): ${due.lead.name}`;
+      ? `🚨 MEETING / IMPORTANT ALARM (${timeLabel}): ${due.lead.name}`
+      : `📋 Follow-up Notification (${timeLabel}): ${due.lead.name}`;
     const body = [
-      due.lead.followupLabel || 'Scheduled follow-up',
+      due.lead.followupLabel || (due.isImportant ? 'Important meeting / urgent call' : 'Scheduled follow-up'),
       owner ? `Contact: ${owner}` : '',
       due.lead.city || '',
     ].filter(Boolean).join(' • ');
@@ -239,8 +260,11 @@ export default function ReminderAlarmManager() {
       requestRealNotificationPermission().catch(() => {});
       LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
         const leadId = event?.notification?.extra?.leadId;
+        const route = event?.notification?.extra?.route;
         if (leadId) {
           navigate(`/leads/${leadId}`);
+        } else if (route) {
+          navigate(route);
         }
       }).then((handle) => {
         listenerHandle = handle;
@@ -266,37 +290,52 @@ export default function ReminderAlarmManager() {
   const leadId = String(lead._id || lead.id || '');
   const numbers = extractMobileNumbers(lead.mobile);
   const timeDisplay = lead.followupTime ? formatReminderTimeDisplay(lead.followupTime) : '10:00 AM';
+  const isGroupedFollowup = Array.isArray(activeAlert.groupedItems) && activeAlert.groupedItems.length > 1;
 
   return (
     <div className="fixed top-4 right-3 left-3 sm:left-auto sm:right-4 sm:w-96 z-[80] animate-in slide-in-from-top-4">
       <div className={`rounded-2xl shadow-2xl border-2 p-4 ${
         activeAlert.isImportant
           ? 'bg-slate-900 border-amber-400 text-white'
-          : 'bg-white border-indigo-400 text-slate-900'
+          : 'bg-white border-indigo-200 text-slate-900'
       }`}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              activeAlert.isImportant ? 'bg-amber-500 text-slate-950' : 'bg-indigo-100 text-indigo-700'
+              activeAlert.isImportant ? 'bg-amber-500 text-slate-950' : 'bg-indigo-50 text-indigo-700'
             }`}>
-              <BellRing size={20} className="animate-bounce" />
+              {activeAlert.isImportant ? <BellRing size={20} className="animate-bounce" /> : <Bell size={20} />}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${
                   activeAlert.isImportant ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                 }`}>
-                  {activeAlert.isImportant ? 'Important Alarm' : 'Scheduled Reminder'} • {timeDisplay}
+                  {activeAlert.isImportant ? 'Meeting / Important Alarm 🔔' : 'Follow-up Notification'} • {timeDisplay}
                 </span>
               </div>
-              <h4 className="font-extrabold text-sm mt-1 truncate">{lead.name}</h4>
-              <p className={`text-xs font-semibold mt-0.5 ${activeAlert.isImportant ? 'text-amber-300' : 'text-indigo-600'}`}>
-                {lead.followupLabel || 'Time to call this lead'}
-              </p>
-              {getCleanOwnerName(lead.ownerName) && (
-                <p className={`text-[11px] mt-0.5 ${activeAlert.isImportant ? 'text-slate-300' : 'text-slate-500'}`}>
-                  Owner: {getCleanOwnerName(lead.ownerName)}
-                </p>
+              {isGroupedFollowup ? (
+                <>
+                  <h4 className="font-extrabold text-sm mt-1">
+                    {activeAlert.groupedItems.length} Follow-ups Scheduled Today
+                  </h4>
+                  <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">
+                    {activeAlert.groupedItems.slice(0, 3).map((i) => i.lead.name).join(', ')}
+                    {activeAlert.groupedItems.length > 3 ? ` +${activeAlert.groupedItems.length - 3} more` : ''}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h4 className="font-extrabold text-sm mt-1 truncate">{lead.name}</h4>
+                  <p className={`text-xs font-semibold mt-0.5 ${activeAlert.isImportant ? 'text-amber-300' : 'text-indigo-600'}`}>
+                    {lead.followupLabel || (activeAlert.isImportant ? 'Important scheduled meeting / call' : 'Scheduled follow-up')}
+                  </p>
+                  {getCleanOwnerName(lead.ownerName) && (
+                    <p className={`text-[11px] mt-0.5 ${activeAlert.isImportant ? 'text-slate-300' : 'text-slate-500'}`}>
+                      Owner: {getCleanOwnerName(lead.ownerName)}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -309,7 +348,28 @@ export default function ReminderAlarmManager() {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 mt-3.5">
+        {isGroupedFollowup ? (
+          <div className="grid grid-cols-2 gap-2 mt-3.5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveAlert(null);
+                navigate('/followups');
+              }}
+              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors"
+            >
+              <ExternalLink size={13} /> Open Follow-ups
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveAlert(null)}
+              className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl text-xs font-bold border bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 transition-colors"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 mt-3.5">
           {numbers.length > 0 && (
             <a
               href={`tel:${numbers[0]}`}
@@ -344,6 +404,7 @@ export default function ReminderAlarmManager() {
             <Clock size={12} /> 15m
           </button>
         </div>
+        )}
       </div>
     </div>
   );

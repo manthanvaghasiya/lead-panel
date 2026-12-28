@@ -297,12 +297,24 @@ function Settings() {
           <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
             <div>
               <span className="text-sm font-bold text-slate-800">Play Short Alarm Sound on Due Calls</span>
-              <p className="text-xs text-slate-500">Rings a 3-second chime & vibrates on phone for Important Reminders</p>
+              <p className="text-xs text-slate-500">Rings a 3-second chime & vibrates on phone when an alarm fires</p>
             </div>
             <input
               type="checkbox"
               checked={alarmSettings.alarmSoundEnabled}
               onChange={(e) => handleToggleAlarmSetting({ alarmSoundEnabled: e.target.checked })}
+              className="w-5 h-5 accent-amber-500"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-50/60 border border-amber-200 cursor-pointer">
+            <div>
+              <span className="text-sm font-bold text-slate-800">Ring Alarm ONLY for Meetings, Important & Emergency</span>
+              <p className="text-xs text-slate-600">Regular follow-ups only show a quiet notification (no alarm ring)</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={alarmSettings.importantOnlyAlarm}
+              onChange={(e) => handleToggleAlarmSetting({ importantOnlyAlarm: e.target.checked })}
               className="w-5 h-5 accent-amber-500"
             />
           </label>
@@ -312,7 +324,20 @@ function Settings() {
               onClick={handleEnableNotificationsAndTest}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition-colors"
             >
-              <BellRing size={14} /> Enable Alerts & Send Test Notification
+              <BellRing size={14} /> Enable Alerts & Test Meeting Alarm
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                triggerImmediateReminderNotification(
+                  '📋 Follow-up Notification (No Alarm)',
+                  'Regular follow-ups show this quiet notification without ringing the alarm.',
+                  { important: false }
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 transition-colors"
+            >
+              Test Quiet Follow-up Notification
             </button>
             <button
               type="button"

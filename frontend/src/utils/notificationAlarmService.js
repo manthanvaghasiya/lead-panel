@@ -3,10 +3,23 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 const IMPORTANT_CHANNEL_ID = 'webiox-important-alarms';
-const FOLLOWUP_CHANNEL_ID = 'webiox-followups';
-const SETTINGS_KEY = 'webiox_alarm_settings_v1';
+const FOLLOWUP_CHANNEL_ID = 'webiox-followups-v2';
+const SETTINGS_KEY = 'webiox_alarm_settings_v2';
+const LEGACY_SETTINGS_KEY = 'webiox_alarm_settings_v1';
 const FIRED_REMINDERS_KEY = 'webiox_fired_reminders_v1';
 const SNOOZED_REMINDERS_KEY = 'webiox_snoozed_reminders_v1';
+
+const IMPORTANT_KEYWORD_RE = /\b(meeting|meet|demo|urgent|emergency|important|visit|zoom|gmeet|office|priority|critical)\b/i;
+
+export function isImportantLeadReminder(lead) {
+  if (!lead) return false;
+  if (Boolean(lead.followupImportant)) return true;
+  const label = String(lead.followupLabel || '').trim();
+  const status = String(lead.status || '').toLowerCase();
+  if (label && IMPORTANT_KEYWORD_RE.test(label)) return true;
+  if (status.includes('meeting scheduled') || status.includes('demo scheduled')) return true;
+  return false;
+}
 
 let channelsInitialized = false;
 let audioCtx = null;
@@ -27,13 +40,24 @@ export function getAlarmSettings() {
       return {
         enabled: parsed.enabled !== false,
         alarmSoundEnabled: parsed.alarmSoundEnabled !== false,
-        importantOnlyAlarm: Boolean(parsed.importantOnlyAlarm),
+        importantOnlyAlarm: parsed.importantOnlyAlarm !== false,
       };
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_SETTINGS_KEY);
+    if (legacyRaw) {
+      const legacyParsed = JSON.parse(legacyRaw);
+      const migrated = {
+        enabled: legacyParsed.enabled !== false,
+        alarmSoundEnabled: legacyParsed.alarmSoundEnabled !== false,
+        importantOnlyAlarm: true,
+      };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(migrated));
+      return migrated;
     }
   } catch {
     // ignore storage errors
   }
-  return { enabled: true, alarmSoundEnabled: true, importantOnlyAlarm: false };
+  return { enabled: true, alarmSoundEnabled: true, importantOnlyAlarm: true };
 }
 
 export function saveAlarmSettings(nextSettings) {
@@ -117,11 +141,11 @@ export async function ensureAndroidNotificationChannels() {
     });
     await LocalNotifications.createChannel({
       id: FOLLOWUP_CHANNEL_ID,
-      name: 'Follow-up Reminders',
-      description: 'Scheduled CRM follow-up alerts.',
-      importance: 4,
+      name: 'Follow-up Notifications (No Alarm)',
+      description: 'Standard CRM follow-up notifications without alarm ringing.',
+      importance: 3,
       visibility: 1,
-      vibration: true,
+      vibration: false,
     });
     channelsInitialized = true;
   } catch (err) {
@@ -268,6 +292,7 @@ export async function syncNativeLeadNotifications(leads = []) {
     const nowMs = Date.now();
     const maxFutureMs = nowMs + 14 * 24 * 60 * 60 * 1000;
     const toSchedule = [];
+    const regularByTimestamp = new Map();
 
     for (const lead of leads) {
       const statusLower = String(lead?.status || '').toLowerCase();
@@ -280,38 +305,74 @@ export async function syncNativeLeadNotifications(leads = []) {
       if (ms <= nowMs + 5000 || ms > maxFutureMs) continue;
 
       const leadId = String(lead._id || lead.id || '');
-      const important = Boolean(lead.followupImportant);
+      const important = isImportantLeadReminder(lead);
       const label = (lead.followupLabel || '').trim();
       const timeStr = remindAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      const title = important
-        ? `🔔 IMPORTANT (${timeStr}): ${lead.name}`
-        : `📞 Follow-up (${timeStr}): ${lead.name}`;
-      const body = [
-        label ? `Reminder: ${label}` : 'Scheduled follow-up call',
-        lead.ownerName ? `Owner: ${lead.ownerName}` : '',
-        lead.city || '',
-      ].filter(Boolean).join(' • ');
 
-      toSchedule.push({
-        id: stableNotificationId(`main:${leadId}:${ms}`),
-        title,
-        body,
-        channelId: important ? IMPORTANT_CHANNEL_ID : FOLLOWUP_CHANNEL_ID,
-        sound: important ? 'webiox_alarm' : undefined,
-        extra: { leadId },
-        schedule: { at: remindAt, allowWhileIdle: true },
-      });
+      if (important) {
+        const title = `🚨 IMPORTANT / MEETING (${timeStr}): ${lead.name}`;
+        const body = [
+          label ? `Reminder: ${label}` : 'Important scheduled meeting / call',
+          lead.ownerName ? `Owner: ${lead.ownerName}` : '',
+          lead.city || '',
+        ].filter(Boolean).join(' • ');
 
-      // Early 5-minute heads-up for important calls & meetings (e.g. 10am call / Monday meeting)
-      const earlyMs = ms - 5 * 60 * 1000;
-      if (important && earlyMs > nowMs + 5000) {
         toSchedule.push({
-          id: stableNotificationId(`early:${leadId}:${ms}`),
-          title: `⏰ In 5 mins: ${label || lead.name}`,
-          body: `${lead.name}${lead.ownerName ? ` (${lead.ownerName})` : ''} at ${timeStr}`,
-          channelId: FOLLOWUP_CHANNEL_ID,
+          id: stableNotificationId(`main:${leadId}:${ms}`),
+          title,
+          body,
+          channelId: IMPORTANT_CHANNEL_ID,
+          sound: 'webiox_alarm',
           extra: { leadId },
-          schedule: { at: new Date(earlyMs), allowWhileIdle: true },
+          schedule: { at: remindAt, allowWhileIdle: true },
+        });
+
+        // Early 5-minute heads-up notification for meetings & urgent work (no alarm tone yet)
+        const earlyMs = ms - 5 * 60 * 1000;
+        if (earlyMs > nowMs + 5000) {
+          toSchedule.push({
+            id: stableNotificationId(`early:${leadId}:${ms}`),
+            title: `⏰ In 5 mins: ${label || lead.name}`,
+            body: `${lead.name}${lead.ownerName ? ` (${lead.ownerName})` : ''} at ${timeStr}`,
+            channelId: FOLLOWUP_CHANNEL_ID,
+            extra: { leadId },
+            schedule: { at: new Date(earlyMs), allowWhileIdle: true },
+          });
+        }
+      } else {
+        if (!regularByTimestamp.has(ms)) {
+          regularByTimestamp.set(ms, []);
+        }
+        regularByTimestamp.get(ms).push({ lead, leadId, label, remindAt, timeStr });
+      }
+    }
+
+    // Group regular follow-ups falling at the exact same minute (e.g. default 10:00 AM) into 1 calm notification (no alarm)
+    for (const [ms, group] of regularByTimestamp.entries()) {
+      if (group.length === 1) {
+        const item = group[0];
+        toSchedule.push({
+          id: stableNotificationId(`followup:${item.leadId}:${ms}`),
+          title: `📋 Follow-up (${item.timeStr}): ${item.lead.name}`,
+          body: [
+            item.label ? item.label : 'Scheduled follow-up',
+            item.lead.ownerName ? `Owner: ${item.lead.ownerName}` : '',
+            item.lead.city || '',
+          ].filter(Boolean).join(' • '),
+          channelId: FOLLOWUP_CHANNEL_ID,
+          extra: { leadId: item.leadId },
+          schedule: { at: item.remindAt, allowWhileIdle: true },
+        });
+      } else {
+        const previewNames = group.slice(0, 3).map((g) => g.lead.name).join(', ');
+        const extraCount = group.length > 3 ? ` +${group.length - 3} more` : '';
+        toSchedule.push({
+          id: stableNotificationId(`followup-group:${ms}`),
+          title: `📋 ${group.length} Follow-ups Due (${group[0].timeStr})`,
+          body: `${previewNames}${extraCount}`,
+          channelId: FOLLOWUP_CHANNEL_ID,
+          extra: { route: '/followups' },
+          schedule: { at: group[0].remindAt, allowWhileIdle: true },
         });
       }
     }
@@ -389,19 +450,34 @@ export function findDueActiveReminder(leads = []) {
     const isSnoozedStill = snoozeUntil && now < snoozeUntil;
     if (isSnoozedStill) continue;
 
+    const important = isImportantLeadReminder(lead);
     const alreadyFired = Boolean(firedMap[key]);
     if (snoozeUntil && now >= snoozeUntil) {
       // Snoozed reminder just woke back up!
-      dueList.push({ lead, remindAt: dt, key, isImportant: Boolean(lead.followupImportant), viaSnooze: true });
+      dueList.push({ lead, remindAt: dt, key, isImportant: important, viaSnooze: true });
       continue;
     }
 
     if (!alreadyFired && diffMs >= -30000 && diffMs <= 2 * 60 * 60 * 1000) {
-      dueList.push({ lead, remindAt: dt, key, isImportant: Boolean(lead.followupImportant), viaSnooze: false });
+      dueList.push({ lead, remindAt: dt, key, isImportant: important, viaSnooze: false });
     }
   }
 
   if (dueList.length === 0) return null;
   dueList.sort((a, b) => Number(b.isImportant) - Number(a.isImportant) || a.remindAt - b.remindAt);
-  return dueList[0];
+
+  const primary = dueList[0];
+  if (primary.isImportant) {
+    return primary;
+  }
+
+  // Group simultaneous regular follow-ups so 10:00 AM doesn't pop 15 separate notifications in a row
+  const sameTimeGroup = dueList.filter((item) => !item.isImportant && item.remindAt.getTime() === primary.remindAt.getTime());
+  if (sameTimeGroup.length > 1) {
+    return {
+      ...primary,
+      groupedItems: sameTimeGroup,
+    };
+  }
+  return primary;
 }

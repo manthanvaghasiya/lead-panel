@@ -1,5 +1,7 @@
-import { BellRing, Clock, Calendar } from 'lucide-react';
+import { Bell, BellRing, Clock, Calendar } from 'lucide-react';
 import { getOffsetDateStr, getNextMondayDateStr, formatReminderTimeDisplay } from '../utils/contactUtils';
+
+const IMPORTANT_LABEL_RE = /\b(meeting|meet|demo|urgent|emergency|important|visit|zoom|gmeet|office|priority|critical)\b/i;
 
 const QUICK_TIMES = [
   { label: '10:00 AM', value: '10:00' },
@@ -10,16 +12,25 @@ const QUICK_TIMES = [
 
 const QUICK_PRESETS = [
   {
-    label: '📞 10am Call',
+    label: '📋 Follow-up 10am (Notify)',
     getPatch: () => ({
       followupDate: getOffsetDateStr(1),
       followupTime: '10:00',
-      followupLabel: '10am Call',
+      followupLabel: 'Follow-up',
+      followupImportant: false,
+    }),
+  },
+  {
+    label: '🤝 Today 10am Meeting (Alarm)',
+    getPatch: () => ({
+      followupDate: getOffsetDateStr(0),
+      followupTime: '10:00',
+      followupLabel: 'Client Meeting',
       followupImportant: true,
     }),
   },
   {
-    label: '🗓️ Monday Meeting',
+    label: '🗓️ Monday Meeting (Alarm)',
     getPatch: () => ({
       followupDate: getNextMondayDateStr(),
       followupTime: '11:00',
@@ -28,11 +39,11 @@ const QUICK_PRESETS = [
     }),
   },
   {
-    label: '🔥 Today 4pm Call',
+    label: '🚨 Urgent / Emergency (Alarm)',
     getPatch: () => ({
       followupDate: getOffsetDateStr(0),
       followupTime: '16:00',
-      followupLabel: 'Important Call',
+      followupLabel: 'Urgent Important Call',
       followupImportant: true,
     }),
   },
@@ -57,20 +68,34 @@ export default function ReminderScheduleFields({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
           <Clock size={12} className={followupImportant ? 'text-amber-600' : 'text-indigo-600'} />
-          Call / Meeting Reminder & Alarm
+          Reminder Type
         </span>
-        <button
-          type="button"
-          onClick={() => update({ followupImportant: !followupImportant })}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
-            followupImportant
-              ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-              : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300 hover:text-amber-700'
-          }`}
-        >
-          <BellRing size={12} className={followupImportant ? 'animate-pulse' : ''} />
-          {followupImportant ? 'Important Alarm ON 🔔' : 'Mark Important Alarm'}
-        </button>
+        <div className="inline-flex items-center gap-1 rounded-full bg-white p-0.5 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => update({ followupImportant: false })}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
+              !followupImportant
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Bell size={11} />
+            Follow-up (Notify Only)
+          </button>
+          <button
+            type="button"
+            onClick={() => update({ followupImportant: true })}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
+              followupImportant
+                ? 'bg-amber-500 text-white shadow-xs'
+                : 'text-slate-600 hover:text-amber-700'
+            }`}
+          >
+            <BellRing size={11} className={followupImportant ? 'animate-pulse' : ''} />
+            Meeting / Urgent (Alarm 🔔)
+          </button>
+        </div>
       </div>
 
       {/* 1-Tap Quick Reminder Presets */}
@@ -137,9 +162,16 @@ export default function ReminderScheduleFields({
         <input
           type="text"
           value={followupLabel || ''}
-          onChange={(e) => update({ followupLabel: e.target.value })}
+          onChange={(e) => {
+            const val = e.target.value;
+            const patch = { followupLabel: val };
+            if (!followupImportant && IMPORTANT_LABEL_RE.test(val)) {
+              patch.followupImportant = true;
+            }
+            update(patch);
+          }}
           maxLength={120}
-          placeholder="Reminder label (e.g. 10am Call, Monday Meeting, Send Quote)"
+          placeholder="Label (write 'Meeting' or 'Urgent' to auto-ring alarm)"
           className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500 placeholder:text-slate-400"
         />
       </div>

@@ -6,6 +6,7 @@ import { getLeads, getCachedLeads, updateLead } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
 import { getLeadId, AddCallLogModal } from './LeadsList';
 import { extractMobileNumbers, shouldShowDeptBadge, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { isImportantLeadReminder } from '../utils/notificationAlarmService';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
@@ -173,7 +174,7 @@ function Dashboard() {
         });
       }
     });
-    const importantReminders = followUps.filter((l) => l.followupImportant);
+    const importantReminders = followUps.filter((l) => isImportantLeadReminder(l));
 
     return {
       total, hot, warm, cold, won, winRate, overdue, todayList, dueActionList, newToCallList,
@@ -499,7 +500,7 @@ function Dashboard() {
                             <Link to={`/leads/${lid}`} onClick={() => markDashLeadInteracted(lid)} className="text-base font-bold text-slate-900 hover:text-indigo-600 truncate transition-colors">
                               {lead.name}
                             </Link>
-                            {lead.followupImportant && (
+                            {isImportantLeadReminder(lead) && (
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold">
                                 <BellRing size={10} />
                                 {lead.followupTime ? formatReminderTimeDisplay(lead.followupTime) : 'Alarm'}
