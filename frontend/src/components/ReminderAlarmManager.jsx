@@ -18,7 +18,7 @@ import {
   playShortAlarmSound,
   isImportantLeadReminder,
 } from '../utils/notificationAlarmService';
-import { extractMobileNumbers, formatReminderTimeDisplay, getCleanOwnerName } from '../utils/contactUtils';
+import { extractMobileNumbers, formatReminderTimeDisplay, getCleanOwnerName, buildTelUrl, dialPhoneNumber } from '../utils/contactUtils';
 
 export function ReminderBellControl() {
   const navigate = useNavigate();
@@ -372,8 +372,12 @@ export default function ReminderAlarmManager() {
           <div className="grid grid-cols-3 gap-2 mt-3.5">
           {numbers.length > 0 && (
             <a
-              href={`tel:${numbers[0]}`}
-              onClick={() => setActiveAlert(null)}
+              href={buildTelUrl(numbers[0]) || '#'}
+              onClick={(e) => {
+                e.preventDefault();
+                setActiveAlert(null);
+                dialPhoneNumber(numbers[0]);
+              }}
               className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
             >
               <Phone size={13} /> Call

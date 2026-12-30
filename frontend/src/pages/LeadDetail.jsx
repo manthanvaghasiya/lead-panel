@@ -5,7 +5,7 @@ import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Brie
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -399,7 +399,7 @@ function LeadDetail() {
     if (numbers.length > 1) {
       setContactActionType(type);
     } else if (type === 'call') {
-      window.location.href = `tel:${numbers[0]}`;
+      dialPhoneNumber(numbers[0]);
     }
   };
 

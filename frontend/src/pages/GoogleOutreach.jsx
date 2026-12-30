@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { getLeads, getCachedLeads } from '../api/apiClient';
+import { buildTelUrl, dialPhoneNumber, openWhatsAppChat } from '../utils/contactUtils';
 
 const OUTREACH_TEMPLATES = [
   {
@@ -359,15 +360,14 @@ export default function GoogleOutreach() {
                     </button>
 
                     {renderedPitch.whatsappUrl !== '#' && (
-                      <a
-                        href={renderedPitch.whatsappUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => openWhatsAppChat(selectedLead.mobile, renderedPitch.body)}
                         className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
                       >
                         <FaWhatsapp size={15} />
                         Send WhatsApp
-                      </a>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -395,7 +395,8 @@ export default function GoogleOutreach() {
                   </div>
                   <div className="flex items-center gap-2">
                     <a
-                      href={`tel:${selectedLead.mobile}`}
+                      href={buildTelUrl(selectedLead.mobile) || '#'}
+                      onClick={(e) => { e.preventDefault(); dialPhoneNumber(selectedLead.mobile); }}
                       className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1"
                     >
                       <Phone size={12} /> Direct Call

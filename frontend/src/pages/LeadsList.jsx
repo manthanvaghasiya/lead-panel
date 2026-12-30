@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -99,11 +99,20 @@ const extractCity = (address) => {
 };
 
 const LEADS_VIEW_STATE_KEY = 'webiox_leads_view_state_v1';
+const LEADS_VIEW_LOCAL_KEY = 'webiox_leads_view_state_local_v1';
 
 function readSavedLeadsViewState() {
   try {
     const raw = sessionStorage.getItem(LEADS_VIEW_STATE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (raw) return JSON.parse(raw);
+    const localRaw = localStorage.getItem(LEADS_VIEW_LOCAL_KEY);
+    if (localRaw) {
+      const parsed = JSON.parse(localRaw);
+      if (parsed?.ts && Date.now() - parsed.ts < 12 * 60 * 60 * 1000) {
+        return parsed.state || null;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -161,11 +170,10 @@ function LeadsList() {
 
   useEffect(() => {
     if (hasExplicitUrlFilter) return;
+    const stateObj = { quickTab, search, filters, visibleCount, isFilterPanelOpen };
     try {
-      sessionStorage.setItem(
-        LEADS_VIEW_STATE_KEY,
-        JSON.stringify({ quickTab, search, filters, visibleCount, isFilterPanelOpen })
-      );
+      sessionStorage.setItem(LEADS_VIEW_STATE_KEY, JSON.stringify(stateObj));
+      localStorage.setItem(LEADS_VIEW_LOCAL_KEY, JSON.stringify({ state: stateObj, ts: Date.now() }));
     } catch {
       // ignore storage errors
     }
@@ -212,7 +220,7 @@ function LeadsList() {
       setContactActionLead(lead);
       setContactActionType(type);
     } else if (type === 'call') {
-      window.location.href = `tel:${numbers[0]}`;
+      dialPhoneNumber(numbers[0]);
     }
   };
 
@@ -370,6 +378,7 @@ function LeadsList() {
 
   useScrollRestore('leads-desktop-scroll', loading, visibleLeads.length);
   useScrollRestore('leads-mobile-scroll', loading, visibleLeads.length);
+  useScrollRestore('main-scroll-container', loading, visibleLeads.length);
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
@@ -618,7 +627,7 @@ function LeadsList() {
                   const showDept = shouldShowDeptBadge(user?.role, lead.department);
                   const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
                   return (
-                    <tr key={leadId || lead._id} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
+                    <tr key={leadId || lead._id} data-lead-id={leadId} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
                       {/* 1. Lead Profile */}
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-3">
@@ -1036,7 +1045,7 @@ function LeadsList() {
             const showDept = shouldShowDeptBadge(user?.role, lead.department);
             const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
             return (
-              <div key={leadId || lead._id} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
+              <div key={leadId || lead._id} data-lead-id={leadId} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
                 <div className="flex justify-between items-start gap-2">
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">

@@ -8,6 +8,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import Papa from 'papaparse';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, updateLead, deleteLead, getCachedLeads } from '../api/apiClient';
+import { buildTelUrl, dialPhoneNumber, openWhatsAppChat } from '../utils/contactUtils';
 
 const filterGoogleOnly = (all) =>
   (Array.isArray(all) ? all : []).filter(l =>
@@ -442,17 +443,17 @@ export default function GoogleLeads() {
                       <div className="flex items-center gap-1">
                         {lead.mobile && lead.mobile !== '0000000000' && (
                           <>
-                            <a
-                              href={`https://wa.me/91${lead.mobile.replace(/\D/g, '').slice(-10)}`}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => openWhatsAppChat(lead.mobile, '')}
                               className="p-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 rounded-lg transition-colors"
                               title="WhatsApp"
                             >
                               <FaWhatsapp size={13} />
-                            </a>
+                            </button>
                             <a
-                              href={`tel:${lead.mobile}`}
+                              href={buildTelUrl(lead.mobile) || '#'}
+                              onClick={(e) => { e.preventDefault(); dialPhoneNumber(lead.mobile); }}
                               className="p-1.5 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition-colors"
                               title="Call"
                             >
@@ -600,15 +601,14 @@ export default function GoogleLeads() {
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-slate-900">{l.mobile}</span>
                         {l.mobile && l.mobile !== '0000000000' && (
-                          <a
-                            href={`https://wa.me/91${l.mobile.replace(/\D/g, '').slice(-10)}`}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => openWhatsAppChat(l.mobile, '')}
                             className="p-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 rounded-lg"
                             title="WhatsApp"
                           >
                             <FaWhatsapp size={12} />
-                          </a>
+                          </button>
                         )}
                       </div>
                     </td>

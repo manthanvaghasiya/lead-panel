@@ -7,6 +7,7 @@ import {
 import { FaWhatsapp } from 'react-icons/fa';
 import Papa from 'papaparse';
 import { liveSearchGoogleLeads, saveDirectGoogleLeads } from '../api/apiClient';
+import { buildTelUrl, dialPhoneNumber, openWhatsAppChat } from '../utils/contactUtils';
 
 export const HIGH_TICKET_SECTORS = [
   {
@@ -423,7 +424,6 @@ export default function GoogleFinder() {
   // Dynamic In-Finder Pitch Message for WhatsApp
   const getDirectWhatsAppUrl = (place) => {
     if (!place.mobile || place.mobile === '0000000000') return '#';
-    const cleanNum = place.mobile.slice(-10);
     const city = place.city || directCity.name.split(',')[0];
 
     let text = '';
@@ -435,7 +435,7 @@ export default function GoogleFinder() {
       text = `Hello ${place.name},\n\nI came across your Google listing in ${city}. Did you know that ranking in the top 3 on Google Maps can increase your direct client inquiries by over 70%?\n\nWe help local businesses boost their Google Maps ranking, reputation, and customer inquiries.\n\nWould you like a free quick audit of your local listing?\n\nBest regards,\nWebiox Digital Solution`;
     }
 
-    return `https://wa.me/91${cleanNum}?text=${encodeURIComponent(text)}`;
+    return text;
   };
 
   return (
@@ -1034,17 +1034,17 @@ export default function GoogleFinder() {
                           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                             {place.mobile && place.mobile !== '0000000000' && (
                               <>
-                                <a
-                                  href={waUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => openWhatsAppChat(place.mobile, waUrl === '#' ? '' : waUrl)}
                                   className="p-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 rounded-lg transition-colors"
                                   title="Send WhatsApp Pitch"
                                 >
                                   <FaWhatsapp size={13} />
-                                </a>
+                                </button>
                                 <a
-                                  href={`tel:${place.mobile}`}
+                                  href={buildTelUrl(place.mobile) || '#'}
+                                  onClick={(e) => { e.preventDefault(); dialPhoneNumber(place.mobile); }}
                                   className="p-1.5 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition-colors"
                                   title="Call Business"
                                 >
@@ -1161,17 +1161,17 @@ export default function GoogleFinder() {
                             <div className="flex items-center gap-1">
                               {place.mobile && place.mobile !== '0000000000' && (
                                 <>
-                                  <a
-                                    href={waUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
+                                  <button
+                                    type="button"
+                                    onClick={() => openWhatsAppChat(place.mobile, waUrl === '#' ? '' : waUrl)}
                                     className="p-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 rounded-lg"
                                     title="WhatsApp"
                                   >
                                     <FaWhatsapp size={12} />
-                                  </a>
+                                  </button>
                                   <a
-                                    href={`tel:${place.mobile}`}
+                                    href={buildTelUrl(place.mobile) || '#'}
+                                    onClick={(e) => { e.preventDefault(); dialPhoneNumber(place.mobile); }}
                                     className="p-1 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg"
                                     title="Call"
                                   >

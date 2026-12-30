@@ -4,7 +4,7 @@ import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileTe
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
 import { getLeads, deleteLead, updateLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
@@ -73,7 +73,7 @@ function FollowUps() {
       setContactActionLead(lead);
       setContactActionType(type);
     } else if (type === 'call') {
-      window.location.href = `tel:${numbers[0]}`;
+      dialPhoneNumber(numbers[0]);
     }
   };
 
@@ -155,7 +155,7 @@ function FollowUps() {
                 const leadId = getLeadId(lead);
                 const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
                 return (
-                  <tr key={leadId || lead._id} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
+                  <tr key={leadId || lead._id} data-lead-id={leadId} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
                     {/* 1. Lead Profile */}
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -349,7 +349,7 @@ function FollowUps() {
           const leadId = getLeadId(lead);
           const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
           return (
-            <div key={leadId || lead._id} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
+            <div key={leadId || lead._id} data-lead-id={leadId} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
               <div className="flex justify-between items-start gap-2">
                 <div className="flex flex-col min-w-0">
                   <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="font-bold text-slate-900 hover:text-cyan-600 truncate">

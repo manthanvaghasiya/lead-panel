@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, updateLead, getCachedLeads } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, shouldShowDeptBadge, getCleanOwnerName } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import { Search, Plus, Filter, MoreHorizontal, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, RotateCcw, Trash2, LayoutGrid, Calendar, Edit, User } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
@@ -61,7 +61,7 @@ function Pipeline() {
       setContactActionLead(lead);
       setContactActionType(type);
     } else if (type === 'call') {
-      window.location.href = `tel:${numbers[0]}`;
+      dialPhoneNumber(numbers[0]);
     }
   };
 

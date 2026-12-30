@@ -2,7 +2,13 @@ import React, { useState, useEffect, useContext } from 'react';
 import { getSettings, updateSettings } from '../api/apiClient';
 import { AuthContext } from '../context/AuthContext';
 import { DEFAULT_PORTFOLIO_LIBRARY, setCachedPortfolioLibrary } from '../utils/portfolioLibrary';
-import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound, Globe, ExternalLink, BellRing, Volume2 } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound, Globe, ExternalLink, BellRing, Volume2, PhoneCall, Zap } from 'lucide-react';
+import {
+  getWhatsAppOpenMode,
+  saveWhatsAppOpenMode,
+  dialPhoneNumber,
+  openWhatsAppChat,
+} from '../utils/contactUtils';
 import {
   getAlarmSettings,
   saveAlarmSettings,
@@ -24,6 +30,11 @@ function Settings() {
   const [message, setMessage] = useState('');
   const [alarmSettings, setAlarmSettings] = useState(() => getAlarmSettings());
   const [notifPermission, setNotifPermission] = useState(() => getNotificationPermissionStatus());
+  const [waMode, setWaMode] = useState(() => getWhatsAppOpenMode());
+
+  const handleChangeWaMode = (mode) => {
+    setWaMode(saveWhatsAppOpenMode(mode));
+  };
 
   const handleToggleAlarmSetting = (patch) => {
     const updated = saveAlarmSettings(patch);
@@ -346,6 +357,93 @@ function Settings() {
             >
               <Volume2 size={14} /> Test Short Alarm Sound
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Fast Phone Link Calling & Instant WhatsApp Card */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <Zap size={18} className="text-emerald-600" />
+              Fast WhatsApp & Laptop Phone Link Calling
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Open WhatsApp App directly without launching Chrome tabs, and dial via your connected Phone Link mobile in 1 click.
+            </p>
+          </div>
+          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Zero Chrome Hang
+          </span>
+        </div>
+        <div className="p-4 sm:p-6 flex flex-col gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => handleChangeWaMode('app')}
+              className={`text-left p-3.5 rounded-xl border-2 transition-all ${
+                waMode === 'app'
+                  ? 'bg-emerald-50 border-emerald-500 shadow-xs'
+                  : 'bg-white border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-extrabold text-slate-900">⚡ WhatsApp App Direct (Recommended)</span>
+                {waMode === 'app' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">Active</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600 mt-1">
+                Launches WhatsApp Desktop / Mobile app directly in 0.2s — does not open extra Chrome tabs or slow down your PC.
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChangeWaMode('web')}
+              className={`text-left p-3.5 rounded-xl border-2 transition-all ${
+                waMode === 'web'
+                  ? 'bg-indigo-50 border-indigo-500 shadow-xs'
+                  : 'bg-white border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-extrabold text-slate-900">🌐 WhatsApp Web (Reuse 1 Tab)</span>
+                {waMode === 'web' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">Active</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600 mt-1">
+                Use only if WhatsApp Desktop is not installed — always reuses 1 single Chrome tab instead of opening many.
+              </p>
+            </button>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-extrabold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                <PhoneCall size={13} /> Laptop 1-Click Call via Microsoft Phone Link
+              </span>
+              <p className="text-xs text-blue-800 mt-0.5">
+                All call buttons dial <code className="bg-white/80 px-1 rounded font-mono">tel:+91...</code>. In Windows Settings → Apps → Default Apps → <strong>Choose defaults by link type → TEL</strong>, pick <strong>Phone Link</strong> once for instant 1-click calling.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => dialPhoneNumber('8347448241')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+              >
+                <PhoneCall size={13} /> Test Phone Link Call
+              </button>
+              <button
+                type="button"
+                onClick={() => openWhatsAppChat('8347448241', 'Test fast WhatsApp launch from Webiox CRM')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-bold transition-colors"
+              >
+                Test Instant WhatsApp
+              </button>
+            </div>
           </div>
         </div>
       </div>

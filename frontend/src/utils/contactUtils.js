@@ -37,7 +37,73 @@ export const extractMobileNumbers = (mobileStr) => {
   return [...new Set(numbers)];
 };
 
-export const buildWhatsAppUrl = (mobile, message = '') => {
+const WHATSAPP_MODE_KEY = 'webiox_whatsapp_open_mode_v1';
+const WHATSAPP_WEB_TARGET = 'webiox_whatsapp_web';
+
+export function getWhatsAppOpenMode() {
+  try {
+    const val = localStorage.getItem(WHATSAPP_MODE_KEY);
+    if (val === 'app' || val === 'web' || val === 'wa_me') return val;
+  } catch {
+    // ignore storage errors
+  }
+  return 'app';
+}
+
+export function saveWhatsAppOpenMode(mode) {
+  const safeMode = mode === 'web' || mode === 'wa_me' ? mode : 'app';
+  try {
+    localStorage.setItem(WHATSAPP_MODE_KEY, safeMode);
+  } catch {
+    // ignore storage errors
+  }
+  return safeMode;
+}
+
+export const buildTelUrl = (mobile) => {
+  if (!mobile) return '';
+  const numbers = extractMobileNumbers(mobile);
+  const digits = numbers[0] || normalizeSinglePhoneDigits(mobile);
+  if (!digits || digits.length < 7) return '';
+  const e164 = digits.length === 10 ? `+91${digits}` : `+${digits}`;
+  return `tel:${e164}`;
+};
+
+const triggerProtocolLink = (href) => {
+  if (!href || typeof document === 'undefined') return false;
+  try {
+    const a = document.createElement('a');
+    a.href = href;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+  } catch {
+    try {
+      window.location.href = href;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+};
+
+export const dialPhoneNumber = (mobile) => {
+  const telUrl = buildTelUrl(mobile);
+  if (!telUrl) return false;
+  try {
+    if (typeof window !== 'undefined') {
+      const route = `${window.location.pathname}${window.location.search}`;
+      localStorage.setItem('webiox_last_route_v1', JSON.stringify({ route, ts: Date.now() }));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return triggerProtocolLink(telUrl);
+};
+
+export const buildWhatsAppUrl = (mobile, message = '', modeOverride = null) => {
   if (!mobile) return '';
   const numbers = extractMobileNumbers(mobile);
   const digits = numbers[0] || normalizeSinglePhoneDigits(mobile);
@@ -47,6 +113,14 @@ export const buildWhatsAppUrl = (mobile, message = '') => {
   const query = message && String(message).trim()
     ? `?text=${encodeURIComponent(String(message).trim())}`
     : '';
+  const mode = modeOverride || getWhatsAppOpenMode();
+
+  if (mode === 'app') {
+    return `whatsapp://send?phone=${e164}${query ? `&${query.slice(1)}` : ''}`;
+  }
+  if (mode === 'web') {
+    return `https://web.whatsapp.com/send?phone=${e164}${query ? `&${query.slice(1)}` : ''}`;
+  }
   return `https://wa.me/${e164}${query}`;
 };
 
@@ -165,10 +239,26 @@ export const getLeadWhatsAppMessage = (lead, lang = 'english') => {
   return buildPersonalizedWhatsAppPitch(lead, 'english');
 };
 
-export const openWhatsAppChat = (mobile, message = '') => {
-  const url = buildWhatsAppUrl(mobile, message);
+export const openWhatsAppChat = (mobile, message = '', modeOverride = null) => {
+  const mode = modeOverride || getWhatsAppOpenMode();
+  const url = buildWhatsAppUrl(mobile, message, mode);
   if (!url) return false;
-  window.open(url, '_blank', 'noopener,noreferrer');
+
+  try {
+    if (typeof window !== 'undefined') {
+      const route = `${window.location.pathname}${window.location.search}`;
+      localStorage.setItem('webiox_last_route_v1', JSON.stringify({ route, ts: Date.now() }));
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  if (mode === 'app') {
+    return triggerProtocolLink(url);
+  }
+
+  // Reuse a single named WhatsApp Web window so Chrome never spawns 20+ tabs and lags the PC
+  window.open(url, WHATSAPP_WEB_TARGET);
   return true;
 };
 

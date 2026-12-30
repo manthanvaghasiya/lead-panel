@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useContext, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigationType, Navigate } from 'react-router-dom';
+import React, { useState, useEffect, useContext, lazy, Suspense, useRef } from 'react';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigationType, Navigate, useNavigate } from 'react-router-dom';
+import { hasSavedScrollPosition, saveAppResumeRoute, getRecentResumeRoute } from './hooks/useScrollRestore';
 import { LayoutDashboard, List, Calendar, FileDown, PieChart, LogOut, Settings as SettingsIcon, Images, LayoutGrid, Zap, Building2, MessageSquare, Upload, Sliders, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FaLinkedin, FaGoogle } from 'react-icons/fa';
 import OfflineBadge from './components/PWA/OfflineBadge';
@@ -43,7 +44,27 @@ function Layout({ children }) {
   const [hoveredNav, setHoveredNav] = useState(null);
   const location = useLocation();
   const navigationType = useNavigationType();
+  const navigate = useNavigate();
   const { user, logout } = useContext(AuthContext);
+  const coldBootCheckedRef = useRef(false);
+
+  // Resume exact screen if Android/mobile browser restarted the backgrounded app right after a phone call
+  useEffect(() => {
+    if (coldBootCheckedRef.current) return;
+    coldBootCheckedRef.current = true;
+    try {
+      const wasAliveInTab = sessionStorage.getItem('webiox_tab_alive') === '1';
+      sessionStorage.setItem('webiox_tab_alive', '1');
+      if (!wasAliveInTab && location.pathname === '/') {
+        const resumeRoute = getRecentResumeRoute();
+        if (resumeRoute && resumeRoute !== '/' && resumeRoute !== '/login') {
+          navigate(resumeRoute, { replace: true });
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [location.pathname, navigate]);
 
   const toggleSidebarCollapsed = () => {
     setIsSidebarCollapsed((prev) => {
@@ -62,16 +83,17 @@ function Layout({ children }) {
   useEffect(() => {
     setIsMobileMenuOpen(false);
     setHoveredNav(null);
+    saveAppResumeRoute(`${location.pathname}${location.search}`);
 
     // Only reset main scroll when navigating forward to a new route without a saved Back position
     const mainContent = document.getElementById('main-scroll-container');
     if (mainContent) {
-      const hasSavedMainScroll = Boolean(sessionStorage.getItem(`scroll-main-scroll-container-${location.pathname}`));
+      const hasSavedMainScroll = hasSavedScrollPosition('main-scroll-container', location.pathname);
       if (navigationType !== 'POP' || !hasSavedMainScroll) {
         mainContent.scrollTop = 0;
       }
     }
-  }, [location.pathname, navigationType]);
+  }, [location.pathname, location.search, navigationType]);
 
   const isLinkedInUser = user?.role === 'linkedin';
   const isGoogleUser = user?.role === 'google';

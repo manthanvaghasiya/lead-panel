@@ -10,6 +10,9 @@ import {
   buildPostCallSummaryWhatsAppMessage,
   buildMiniProposalWhatsAppMessage,
   openWhatsAppChat,
+  dialPhoneNumber,
+  getWhatsAppOpenMode,
+  saveWhatsAppOpenMode,
   detectPreferredLanguageFromLead,
   CALL_FOLLOWUP_TOPICS,
 } from '../../utils/contactUtils';
@@ -62,6 +65,7 @@ export default function SelectContactModal({
   const [engText, setEngText] = useState('');
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiPolished, setAiPolished] = useState(false);
+  const [waMode, setWaMode] = useState(() => getWhatsAppOpenMode());
   const userEditedRef = useRef(false);
   const autoAiAttemptedRef = useRef('');
 
@@ -128,14 +132,14 @@ export default function SelectContactModal({
   };
 
   const handleCallNumber = (number) => {
-    window.location.href = `tel:${number}`;
+    dialPhoneNumber(number);
     onClose();
   };
 
   const handleSendWhatsApp = (lang) => {
     const targetNum = selectedNumber || numbers[0];
     const msg = lang === 'gujarati' ? gujText : engText;
-    if (openWhatsAppChat(targetNum, msg)) {
+    if (openWhatsAppChat(targetNum, msg, waMode)) {
       onWhatsAppOpened?.(lead);
     }
     onClose();
@@ -393,15 +397,37 @@ export default function SelectContactModal({
           </div>
         </div>
 
-        <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => handleSendWhatsApp(previewLang)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-extrabold shadow-xs transition-colors"
-          >
-            <FaWhatsapp size={14} />
-            Send {previewLang === 'gujarati' ? 'ગુજરાતી' : 'English'} Now
-          </button>
+        <div className="p-3 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => handleSendWhatsApp(previewLang)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-extrabold shadow-xs transition-colors"
+            >
+              <FaWhatsapp size={14} />
+              Send {previewLang === 'gujarati' ? 'ગુજરાતી' : 'English'} Now
+            </button>
+            <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200" title="Choose how WhatsApp opens">
+              <button
+                type="button"
+                onClick={() => setWaMode(saveWhatsAppOpenMode('app'))}
+                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  waMode === 'app' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ⚡ App
+              </button>
+              <button
+                type="button"
+                onClick={() => setWaMode(saveWhatsAppOpenMode('web'))}
+                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  waMode === 'web' ? 'bg-slate-800 text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                🌐 Web
+              </button>
+            </div>
+          </div>
           <button onClick={onClose} className="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-800 transition-colors">
             Cancel
           </button>
