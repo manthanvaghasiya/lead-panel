@@ -109,7 +109,11 @@ function readSavedLeadsViewState() {
     if (localRaw) {
       const parsed = JSON.parse(localRaw);
       if (parsed?.ts && Date.now() - parsed.ts < 12 * 60 * 60 * 1000) {
-        return parsed.state || null;
+        // Restore list tab & loaded count on cold boot without trapping user in a hidden filter
+        return {
+          quickTab: parsed.state?.quickTab || 'all',
+          visibleCount: parsed.state?.visibleCount || 50,
+        };
       }
     }
     return null;
@@ -173,11 +177,20 @@ function LeadsList() {
     const stateObj = { quickTab, search, filters, visibleCount, isFilterPanelOpen };
     try {
       sessionStorage.setItem(LEADS_VIEW_STATE_KEY, JSON.stringify(stateObj));
-      localStorage.setItem(LEADS_VIEW_LOCAL_KEY, JSON.stringify({ state: stateObj, ts: Date.now() }));
+      localStorage.setItem(
+        LEADS_VIEW_LOCAL_KEY,
+        JSON.stringify({ state: { quickTab, visibleCount }, ts: Date.now() })
+      );
     } catch {
       // ignore storage errors
     }
   }, [quickTab, search, filters, visibleCount, isFilterPanelOpen, hasExplicitUrlFilter]);
+
+  const resetAllFiltersAndSearch = () => {
+    setSearch('');
+    setQuickTab('all');
+    setFilters({ status: '', type: '', businessType: '', city: '', source: '', leadOrigin: '', hasLogs: '', hasFollowup: '', department: '', era: '', whatsappSent: '' });
+  };
 
   useEffect(() => {
     fetchLeads();
@@ -414,6 +427,18 @@ function LeadsList() {
           )}
         </button>
 
+        {(activeFilterCount > 0 || search) && (
+          <button
+            type="button"
+            onClick={resetAllFiltersAndSearch}
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors whitespace-nowrap"
+            title="Clear active filters"
+          >
+            <X size={13} />
+            <span>Clear</span>
+          </button>
+        )}
+
         <button
           onClick={() => setIsAddModalOpen(true)}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white text-sm font-semibold rounded-lg shadow-sm hover:bg-slate-800 transition-colors whitespace-nowrap"
@@ -603,7 +628,25 @@ function LeadsList() {
                 </tr>
               ) : filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</td>
+                  <td colSpan="7" className="p-12 text-center">
+                    {(activeFilterCount > 0 || search || quickTab !== 'all') && safeLeads.length > 0 ? (
+                      <div className="flex flex-col items-center gap-3">
+                        <p className="text-slate-600 font-semibold">
+                          No leads match your current {activeFilterCount > 0 ? `filter (${activeFilterCount} active)` : 'search/tab'}.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={resetAllFiltersAndSearch}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-colors"
+                        >
+                          <X size={14} />
+                          Show All {quickTabCounts.all} Active Leads
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-slate-500 font-medium">No leads found. Add one!</span>
+                    )}
+                  </td>
                 </tr>
               ) : (
                 visibleLeads.map((lead) => {
@@ -1023,7 +1066,25 @@ function LeadsList() {
         {loading ? (
           <div className="p-12 text-center text-slate-500 font-medium">Loading leads...</div>
         ) : filteredLeads.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 font-medium">No leads found. Add one!</div>
+          <div className="p-10 text-center bg-white rounded-xl border border-slate-200">
+            {(activeFilterCount > 0 || search || quickTab !== 'all') && safeLeads.length > 0 ? (
+              <div className="flex flex-col items-center gap-3">
+                <p className="text-sm text-slate-600 font-semibold">
+                  No leads match your current {activeFilterCount > 0 ? `filter (${activeFilterCount} active)` : 'search/tab'}.
+                </p>
+                <button
+                  type="button"
+                  onClick={resetAllFiltersAndSearch}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  <X size={14} />
+                  Show All {quickTabCounts.all} Active Leads
+                </button>
+              </div>
+            ) : (
+              <span className="text-slate-500 font-medium">No leads found. Add one!</span>
+            )}
+          </div>
         ) : (
           visibleLeads.map((lead) => {
             const leadId = getLeadId(lead);
