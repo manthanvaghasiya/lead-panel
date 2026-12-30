@@ -1,41 +1,44 @@
 import { useState, useMemo, useEffect } from 'react';
 import { X, PhoneCall, Copy, Phone, Lightbulb, Wrench, User, Sparkles } from 'lucide-react';
-import { generateLeadCallingKit } from '../../api/apiClient';
+import { generateLeadCallingKit, getLead } from '../../api/apiClient';
 import {
   buildDefaultCallingKit,
   formatCallScriptSections,
   formatCallScriptPointWiseText,
   extractMobileNumbers,
   getCleanOwnerName,
+  buildTelUrl,
+  dialPhoneNumber,
 } from '../../utils/contactUtils';
 
 export default function CallScriptModal({ lead, onClose, onLeadUpdated }) {
   const [currentLead, setCurrentLead] = useState(lead);
-  const [scriptLang, setScriptLang] = useState('gujarati');
+  const [scriptLang, setScriptLang] = useState(() => lead?.preferredLanguage || 'gujarati');
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
     setCurrentLead(lead);
+    if (lead?.preferredLanguage) setScriptLang(lead.preferredLanguage);
+    const lid = String(lead?._id || lead?.id || '');
+    if (lid && !lead?._fullLoaded) {
+      getLead(lid).then((res) => {
+        if (res?.data?._id) setCurrentLead(res.data);
+      }).catch(() => {});
+    }
   }, [lead]);
 
+  const callCount = Array.isArray(currentLead?.callLogs) ? currentLead.callLogs.length : 0;
+  const savedScriptLogCount = Number(currentLead?.socials?.callScriptLogCount || 0);
+  const hasFreshSavedScript = callCount <= savedScriptLogCount;
   const defaultKit = useMemo(() => buildDefaultCallingKit(currentLead), [currentLead]);
-  const displayFacts = currentLead?.socials?.leadFacts?.trim() || defaultKit.leadFacts;
+  const displayFacts = (hasFreshSavedScript && currentLead?.socials?.leadFacts?.trim()) || defaultKit.leadFacts;
   const displayBuild = currentLead?.socials?.whatToBuild?.trim() || defaultKit.whatToBuild;
-  const englishScript =
-    currentLead?.socials?.callScriptEnglish?.trim() ||
-    currentLead?.socials?.callScript?.trim() ||
-    defaultKit.callScriptEnglish ||
-    defaultKit.callScript;
-  const gujaratiScript =
-    currentLead?.socials?.callScriptGujarati?.trim() ||
-    defaultKit.callScriptGujarati ||
-    defaultKit.callScript;
+  const savedEn = hasFreshSavedScript ? (currentLead?.socials?.callScriptEnglish?.trim() || currentLead?.socials?.callScript?.trim()) : '';
+  const savedGu = hasFreshSavedScript ? currentLead?.socials?.callScriptGujarati?.trim() : '';
+  const englishScript = savedEn || defaultKit.callScriptEnglish || defaultKit.callScript;
+  const gujaratiScript = savedGu || defaultKit.callScriptGujarati || defaultKit.callScript;
 
-  const hasSavedScript = Boolean(
-    currentLead?.socials?.callScriptGujarati?.trim() ||
-    currentLead?.socials?.callScriptEnglish?.trim() ||
-    currentLead?.socials?.callScript?.trim()
-  );
+  const hasSavedScript = Boolean(savedGu || savedEn);
 
   const activeScript = scriptLang === 'gujarati' ? gujaratiScript : englishScript;
   const sections = useMemo(() => formatCallScriptSections(activeScript), [activeScript]);
@@ -77,11 +80,13 @@ export default function CallScriptModal({ lead, onClose, onLeadUpdated }) {
               <PhoneCall size={17} className="text-emerald-400 shrink-0" />
               <h3 className="font-extrabold text-base sm:text-lg truncate">Full Call Script — {currentLead.name}</h3>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                hasSavedScript
+                callCount > 0 || hasSavedScript
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
                   : 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30'
               }`}>
-                {hasSavedScript ? 'Custom Saved' : 'Smart Niche Script'}
+                {callCount > 0
+                  ? `Follow-up Call #${callCount + 1}${hasSavedScript ? ' • AI' : ' • Next Script'}`
+                  : hasSavedScript ? 'Custom Saved' : 'Smart Niche Script'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 mt-1">
@@ -103,7 +108,7 @@ export default function CallScriptModal({ lead, onClose, onLeadUpdated }) {
               title="Generate a unique AI script specifically for this lead and save it"
             >
               <Sparkles size={13} />
-              <span>{generating ? 'Writing...' : hasSavedScript ? '✨ Rewrite AI' : '✨ AI Personalize'}</span>
+              <span>{generating ? 'Writing...' : callCount > 0 ? `✨ AI Follow-up #${callCount + 1}` : hasSavedScript ? '✨ Rewrite AI' : '✨ AI Personalize'}</span>
             </button>
             <button
               type="button"
@@ -194,7 +199,11 @@ export default function CallScriptModal({ lead, onClose, onLeadUpdated }) {
         <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
           {numbers.length > 0 ? (
             <a
-              href={`tel:${numbers[0]}`}
+              href={buildTelUrl(numbers[0]) || '#'}
+              onClick={(e) => {
+                e.preventDefault();
+                dialPhoneNumber(numbers[0], { leadName: currentLead?.name, leadId });
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
             >
               <Phone size={14} /> Call Now ({numbers[0]})

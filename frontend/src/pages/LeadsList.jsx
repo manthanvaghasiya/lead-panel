@@ -1,7 +1,7 @@
-import { useState, useEffect, useContext, useMemo, useRef } from 'react';
+import { useState, useEffect, useContext, useMemo, useRef, useDeferredValue } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads } from '../api/apiClient';
+import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads, prefetchLeadById } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
@@ -220,7 +220,7 @@ function LeadsList() {
       setContactActionLead(lead);
       setContactActionType(type);
     } else if (type === 'call') {
-      dialPhoneNumber(numbers[0]);
+      dialPhoneNumber(numbers[0], { leadName: lead.name, leadId: getLeadId(lead) });
     }
   };
 
@@ -271,16 +271,17 @@ function LeadsList() {
   }, [safeLeads]);
 
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const deferredSearch = useDeferredValue(search);
 
   const filteredLeads = useMemo(() => {
-    const searchLower = search.toLowerCase();
+    const searchLower = deferredSearch.toLowerCase();
     const isOldDataAccount = user?.role === 'oldata' || (user?.role === 'admin' && filters.era === 'old');
 
     return safeLeads.filter(lead => {
       // 1. Search Query
-      const matchesSearch = !search ||
+      const matchesSearch = !deferredSearch ||
         lead.name.toLowerCase().includes(searchLower) ||
-        (lead.mobile || '').includes(search) ||
+        (lead.mobile || '').includes(deferredSearch) ||
         (lead.city || '').toLowerCase().includes(searchLower) ||
         (lead.businessType || '').toLowerCase().includes(searchLower);
 
@@ -349,7 +350,7 @@ function LeadsList() {
 
       return true;
     });
-  }, [safeLeads, search, filters, user?.role, quickTab]);
+  }, [safeLeads, deferredSearch, filters, user?.role, quickTab]);
 
   const quickTabCounts = useMemo(() => {
     const endOfToday = new Date();
@@ -583,16 +584,16 @@ function LeadsList() {
       {/* Leads Table (Desktop) */}
       <div className="hidden md:flex flex-1 flex-col -mx-4 sm:mx-0 overflow-hidden">
         <div id="leads-desktop-scroll" className="overflow-y-auto overflow-x-auto flex-1 bg-white sm:rounded-xl sm:border sm:border-slate-200 shadow-sm">
-          <table className="w-full text-left border-collapse table-fixed min-w-[1080px]">
+          <table className="w-full text-left border-collapse table-fixed min-w-[1120px]">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-border bg-slate-50 text-xs uppercase tracking-wider text-slate-500 shadow-sm">
-                <th className="px-4 py-4 font-semibold w-[22%]">Lead Profile</th>
+                <th className="px-4 py-4 font-semibold w-[21%]">Lead Profile</th>
                 <th className="px-3 py-4 font-semibold w-[13%]">Contact Info</th>
                 <th className="px-3 py-4 font-semibold w-[13%]">Rating & IG</th>
                 <th className="px-2 py-4 font-semibold w-[8%]">Type</th>
-                <th className="px-2 py-4 font-semibold w-[14%]">Status</th>
+                <th className="px-2 py-4 font-semibold w-[13%]">Status</th>
                 <th className="px-3 py-4 font-semibold w-[17%]">Latest Activity</th>
-                <th className="px-3 py-4 font-semibold w-[13%] text-right">Actions</th>
+                <th className="px-3 py-4 font-semibold w-[15%] text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
@@ -636,8 +637,8 @@ function LeadsList() {
                               <Link
                                 to={`/leads/${leadId}`}
                                 onClick={() => markLeadInteracted(leadId)}
-                                onMouseEnter={prefetchLeadDetail}
-                                onTouchStart={prefetchLeadDetail}
+                                onMouseEnter={() => { prefetchLeadDetail(); prefetchLeadById(leadId); }}
+                                onTouchStart={() => { prefetchLeadDetail(); prefetchLeadById(leadId); }}
                                 className="font-semibold text-slate-900 truncate hover:text-indigo-600 transition-colors"
                               >
                                 {lead.name}
@@ -897,8 +898,8 @@ function LeadsList() {
                       </td>
 
                       {/* 6. Latest Activity */}
-                      <td className="px-3 py-3">
-                        <div className="flex flex-col items-start gap-1 max-w-full">
+                      <td className="px-3 py-3 overflow-hidden align-top">
+                        <div className="flex flex-col items-start gap-1 max-w-full min-w-0">
                           <span className="text-xs text-slate-500 line-clamp-2 leading-relaxed break-words max-w-full">
                             {lead.callLogs && lead.callLogs.length > 0
                               ? lead.callLogs[lead.callLogs.length - 1].note

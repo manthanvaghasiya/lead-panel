@@ -23,6 +23,15 @@ const settingsSchema = new mongoose.Schema({
     lastUsed: { type: Date, default: null }
   }],
   accessPinHash: { type: String, select: false, default: '' },
+  activeCallDevice: { type: String, enum: ['laptop', 'mobile'], default: 'laptop' },
+  remoteCall: {
+    callId: { type: String, trim: true, default: '' },
+    phone: { type: String, trim: true, default: '' },
+    leadName: { type: String, trim: true, maxlength: 150, default: '' },
+    leadId: { type: String, trim: true, maxlength: 64, default: '' },
+    targetDevice: { type: String, enum: ['laptop', 'mobile'], default: 'mobile' },
+    createdAt: { type: Date, default: null },
+  },
   portfolioLibrary: {
     agencyUrl: { type: String, trim: true, default: DEFAULT_PORTFOLIO_LIBRARY.agencyUrl },
     portfolioUrl: { type: String, trim: true, default: DEFAULT_PORTFOLIO_LIBRARY.portfolioUrl },

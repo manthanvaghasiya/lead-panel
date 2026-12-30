@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Briefcase, Activity, Sparkles, BrainCircuit, MessageSquare, Target, Globe, Tags, X, Edit, Trash2, ImagePlus, Star, Search, ChevronDown, Copy, RefreshCw, Send, ArrowRight, User, Lightbulb, Wrench, Check, FileCheck2, BellRing, ScrollText } from 'lucide-react';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
-import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads } from '../api/apiClient';
+import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads, prefetchLeadById } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId } from '../hooks/useScrollRestore';
 import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
@@ -113,7 +113,7 @@ function LeadDetail() {
   const [editingPlaybook, setEditingPlaybook] = useState(false);
   const [savingPlaybook, setSavingPlaybook] = useState(false);
   const [generatingCallingKit, setGeneratingCallingKit] = useState(false);
-  const [scriptLang, setScriptLang] = useState('gujarati'); // 'gujarati' | 'english'
+  const [scriptLang, setScriptLang] = useState(() => cachedMatch?.preferredLanguage || 'gujarati'); // 'gujarati' | 'english'
   const [playbookDraft, setPlaybookDraft] = useState({
     instagramFollowers: '',
     leadFacts: '',
@@ -182,13 +182,18 @@ function LeadDetail() {
     }
   };
 
+  const callCount = Array.isArray(lead?.callLogs) ? lead.callLogs.length : 0;
+  const savedScriptLogCount = Number(lead?.socials?.callScriptLogCount || 0);
+  const hasFreshSavedScript = callCount <= savedScriptLogCount;
   const defaultCallingKit = useMemo(() => buildDefaultCallingKit(lead), [lead]);
-  const displayLeadFacts = lead?.socials?.leadFacts?.trim() || defaultCallingKit.leadFacts;
+  const displayLeadFacts = (hasFreshSavedScript && lead?.socials?.leadFacts?.trim()) || defaultCallingKit.leadFacts;
   const displayWhatToBuild = lead?.socials?.whatToBuild?.trim() || defaultCallingKit.whatToBuild;
-  const englishScript = lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim() || defaultCallingKit.callScriptEnglish || defaultCallingKit.callScript;
-  const gujaratiScript = lead?.socials?.callScriptGujarati?.trim() || defaultCallingKit.callScriptGujarati || defaultCallingKit.callScript;
-  const hasSavedEnglish = Boolean(lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim());
-  const hasSavedGujarati = Boolean(lead?.socials?.callScriptGujarati?.trim());
+  const savedEn = hasFreshSavedScript ? (lead?.socials?.callScriptEnglish?.trim() || lead?.socials?.callScript?.trim()) : '';
+  const savedGu = hasFreshSavedScript ? lead?.socials?.callScriptGujarati?.trim() : '';
+  const englishScript = savedEn || defaultCallingKit.callScriptEnglish || defaultCallingKit.callScript;
+  const gujaratiScript = savedGu || defaultCallingKit.callScriptGujarati || defaultCallingKit.callScript;
+  const hasSavedEnglish = Boolean(savedEn);
+  const hasSavedGujarati = Boolean(savedGu);
   const activeScriptTab = scriptLang === 'gujarati' || !hasSavedEnglish ? scriptLang : 'english';
   const displayCallScript = activeScriptTab === 'gujarati' ? gujaratiScript : englishScript;
   const parsedScriptSections = useMemo(() => formatCallScriptSections(displayCallScript), [displayCallScript]);
@@ -203,10 +208,10 @@ function LeadDetail() {
   const openPlaybookEditor = () => {
     setPlaybookDraft({
       instagramFollowers: lead?.socials?.instagramFollowers || '',
-      leadFacts: lead?.socials?.leadFacts || defaultCallingKit.leadFacts || '',
-      whatToBuild: lead?.socials?.whatToBuild || defaultCallingKit.whatToBuild || '',
-      callScriptEnglish: lead?.socials?.callScriptEnglish || lead?.socials?.callScript || defaultCallingKit.callScript || '',
-      callScriptGujarati: lead?.socials?.callScriptGujarati || '',
+      leadFacts: displayLeadFacts || '',
+      whatToBuild: displayWhatToBuild || '',
+      callScriptEnglish: englishScript || '',
+      callScriptGujarati: gujaratiScript || '',
     });
     setEditingPlaybook(true);
   };
@@ -223,6 +228,7 @@ function LeadDetail() {
         callScriptEnglish: playbookDraft.callScriptEnglish.trim(),
         callScriptGujarati: playbookDraft.callScriptGujarati.trim(),
         callScript: playbookDraft.callScriptEnglish.trim() || playbookDraft.callScriptGujarati.trim(),
+        callScriptLogCount: Array.isArray(lead?.callLogs) ? lead.callLogs.length : 0,
       };
       const { data } = await updateLead(id, { socials: nextSocials });
       setLead(data);
@@ -320,6 +326,7 @@ function LeadDetail() {
         setLogType(data.type || 'Cold');
         setLogStatus(data.status || 'Pending');
         setLogPreferredLanguage(data.preferredLanguage || '');
+        if (data.preferredLanguage) setScriptLang(data.preferredLanguage);
         if (data.followupDate) {
           const d = new Date(data.followupDate);
           if (!isNaN(d.getTime())) {
@@ -399,7 +406,7 @@ function LeadDetail() {
     if (numbers.length > 1) {
       setContactActionType(type);
     } else if (type === 'call') {
-      dialPhoneNumber(numbers[0]);
+      dialPhoneNumber(numbers[0], { leadName: lead?.name, leadId: id });
     }
   };
 
@@ -1078,7 +1085,7 @@ function LeadDetail() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-xs transition-colors"
                     >
                       <Sparkles size={13} />
-                      {generatingCallingKit ? 'Writing Script...' : '✨ AI Write Script'}
+                      {generatingCallingKit ? 'Writing Script...' : callCount > 0 ? `✨ AI Follow-up #${callCount + 1} Script` : '✨ AI Write Script'}
                     </button>
                     <button
                       type="button"
@@ -1313,9 +1320,17 @@ function LeadDetail() {
                           English (VIP Business)
                         </button>
                       </div>
-                      {((activeScriptTab === 'gujarati' && !hasSavedGujarati) || (activeScriptTab === 'english' && !hasSavedEnglish)) && (
-                        <span className="text-[9px] font-semibold bg-white/10 text-slate-300 px-1.5 py-0.5 rounded w-max">Smart Script</span>
-                      )}
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded w-max ${
+                        callCount > 0
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-white/10 text-slate-300'
+                      }`}>
+                        {callCount > 0
+                          ? `Follow-up Call #${callCount + 1}${(activeScriptTab === 'gujarati' ? hasSavedGujarati : hasSavedEnglish) ? ' • AI' : ' • Auto-Updated'}`
+                          : ((activeScriptTab === 'gujarati' && !hasSavedGujarati) || (activeScriptTab === 'english' && !hasSavedEnglish))
+                          ? 'Smart Script'
+                          : 'Saved Script'}
+                      </span>
                     </div>
                     <button
                       type="button"

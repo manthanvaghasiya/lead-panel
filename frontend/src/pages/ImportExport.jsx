@@ -329,7 +329,7 @@ function ImportExport() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const { data } = await getLeads();
+      const { data } = await getLeads({ force: true, full: true });
       let filteredData = Array.isArray(data) ? data : (data?.leads || []);
 
       if (exportFilter.status !== 'all') {

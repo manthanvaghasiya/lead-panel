@@ -2,10 +2,14 @@ import React, { useState, useEffect, useContext } from 'react';
 import { getSettings, updateSettings } from '../api/apiClient';
 import { AuthContext } from '../context/AuthContext';
 import { DEFAULT_PORTFOLIO_LIBRARY, setCachedPortfolioLibrary } from '../utils/portfolioLibrary';
-import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound, Globe, ExternalLink, BellRing, Volume2, PhoneCall, Zap } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Plus, Trash2, AlertCircle, KeyRound, Globe, ExternalLink, BellRing, Volume2, PhoneCall, Zap, Laptop, Smartphone } from 'lucide-react';
 import {
   getWhatsAppOpenMode,
   saveWhatsAppOpenMode,
+  getThisDeviceRole,
+  saveThisDeviceRole,
+  getCallTargetDevice,
+  saveCallTargetDevice,
   dialPhoneNumber,
   openWhatsAppChat,
 } from '../utils/contactUtils';
@@ -31,9 +35,26 @@ function Settings() {
   const [alarmSettings, setAlarmSettings] = useState(() => getAlarmSettings());
   const [notifPermission, setNotifPermission] = useState(() => getNotificationPermissionStatus());
   const [waMode, setWaMode] = useState(() => getWhatsAppOpenMode());
+  const [deviceRole, setDeviceRole] = useState(() => getThisDeviceRole());
+  const [callTargetDevice, setCallTargetDevice] = useState(() => getCallTargetDevice());
 
   const handleChangeWaMode = (mode) => {
     setWaMode(saveWhatsAppOpenMode(mode));
+  };
+
+  const handleChangeDeviceRole = (role) => {
+    setDeviceRole(saveThisDeviceRole(role));
+    window.dispatchEvent(new CustomEvent('webiox:call-device-changed', { detail: role }));
+  };
+
+  const handleChangeCallTarget = async (target) => {
+    const saved = saveCallTargetDevice(target);
+    setCallTargetDevice(saved);
+    try {
+      await updateSettings({ activeCallDevice: saved });
+    } catch {
+      // non-blocking
+    }
   };
 
   const handleToggleAlarmSetting = (patch) => {
@@ -417,6 +438,86 @@ function Settings() {
                 Use only if WhatsApp Desktop is not installed — always reuses 1 single Chrome tab instead of opening many.
               </p>
             </button>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                  <PhoneCall size={13} className="text-indigo-600" />
+                  Which Device Should Call & Talk? (Both Devices Supported)
+                </span>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Choose whether clicking Call on your laptop talks through Laptop Bluetooth (Phone Link) or sends the call straight to your Mobile CRM.
+                </p>
+              </div>
+              <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => handleChangeDeviceRole('laptop')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                    deviceRole === 'laptop' ? 'bg-slate-900 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  This is Laptop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeDeviceRole('mobile')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                    deviceRole === 'mobile' ? 'bg-emerald-600 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  This is Mobile
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleChangeCallTarget('laptop')}
+                className={`text-left p-3 rounded-xl border-2 transition-all ${
+                  callTargetDevice === 'laptop'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold flex items-center gap-1.5">
+                    <Laptop size={14} /> Talk on Laptop (Phone Link / Bluetooth)
+                  </span>
+                  {callTargetDevice === 'laptop' && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">Active</span>
+                  )}
+                </div>
+                <p className={`text-[11px] mt-1 ${callTargetDevice === 'laptop' ? 'text-slate-300' : 'text-slate-500'}`}>
+                  Laptop dials directly via Bluetooth / Phone Link so you talk using your laptop mic & earbuds/speaker.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleChangeCallTarget('mobile')}
+                className={`text-left p-3 rounded-xl border-2 transition-all ${
+                  callTargetDevice === 'mobile'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-white text-slate-800 border-slate-200 hover:border-emerald-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold flex items-center gap-1.5">
+                    <Smartphone size={14} /> Send & Talk on Mobile (SIM Dialer)
+                  </span>
+                  {callTargetDevice === 'mobile' && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">Active</span>
+                  )}
+                </div>
+                <p className={`text-[11px] mt-1 ${callTargetDevice === 'mobile' ? 'text-emerald-100' : 'text-slate-500'}`}>
+                  Click Call on Laptop and your Mobile CRM automatically pops the phone dialer so you talk directly on your phone.
+                </p>
+              </button>
+            </div>
           </div>
 
           <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

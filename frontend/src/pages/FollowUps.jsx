@@ -73,7 +73,7 @@ function FollowUps() {
       setContactActionLead(lead);
       setContactActionType(type);
     } else if (type === 'call') {
-      dialPhoneNumber(numbers[0]);
+      dialPhoneNumber(numbers[0], { leadName: lead.name, leadId: getLeadId(lead) });
     }
   };
 
@@ -139,15 +139,15 @@ function FollowUps() {
       {/* Leads Table (Desktop) */}
       <div className="hidden md:flex flex-1 flex-col overflow-hidden mb-6">
         <div className="overflow-x-auto bg-white sm:rounded-xl sm:border sm:border-slate-200 shadow-sm">
-          <table className="w-full text-left border-collapse table-fixed min-w-[1000px]">
+          <table className="w-full text-left border-collapse table-fixed min-w-[1080px]">
             <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 shadow-sm border-b border-border">
               <tr>
-                <th className="px-4 py-4 font-semibold w-[23%]">Lead Profile</th>
-                <th className="px-4 py-4 font-semibold w-[14%]">Contact Info</th>
-                <th className="px-4 py-4 font-semibold w-[8%]">Type</th>
-                <th className="px-3 py-4 font-semibold w-[18%]">Status</th>
-                <th className="px-4 py-4 font-semibold w-[27%]">Latest Activity</th>
-                <th className="px-4 py-4 font-semibold w-[10%] text-right">Actions</th>
+                <th className="px-4 py-4 font-semibold w-[22%]">Lead Profile</th>
+                <th className="px-3 py-4 font-semibold w-[13%]">Contact Info</th>
+                <th className="px-3 py-4 font-semibold w-[8%]">Type</th>
+                <th className="px-3 py-4 font-semibold w-[16%]">Status</th>
+                <th className="px-3 py-4 font-semibold w-[24%]">Latest Activity</th>
+                <th className="px-3 py-4 font-semibold w-[17%] text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
@@ -245,8 +245,8 @@ function FollowUps() {
                     </td>
 
                     {/* 5. Latest Activity */}
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col items-start gap-1 max-w-full">
+                    <td className="px-3 py-3 overflow-hidden align-top">
+                      <div className="flex flex-col items-start gap-1 max-w-full min-w-0">
                         <span className="text-xs text-slate-500 line-clamp-2 leading-relaxed break-words max-w-full">
                           {lead.callLogs && lead.callLogs.length > 0 
                             ? lead.callLogs[lead.callLogs.length - 1].note 
@@ -263,8 +263,8 @@ function FollowUps() {
                     </td>
 
                     {/* 6. Actions */}
-                    <td className="px-3 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="px-3 py-3 text-right align-top">
+                      <div className="flex items-center justify-end gap-1 flex-wrap max-w-full">
                         <button 
                           onClick={(e) => {
                             e.preventDefault();

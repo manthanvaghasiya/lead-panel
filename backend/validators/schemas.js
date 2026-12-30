@@ -95,6 +95,7 @@ const socialsSchema = z.object({
   callScript: z.string().trim().max(4000).optional().nullable().or(z.literal('')),
   callScriptEnglish: z.string().trim().max(4000).optional().nullable().or(z.literal('')),
   callScriptGujarati: z.string().trim().max(4000).optional().nullable().or(z.literal('')),
+  callScriptLogCount: z.number().int().min(0).max(500).optional().nullable(),
   hours: z.string().trim().max(300).optional().nullable().or(z.literal('')),
   emails: z.string().trim().max(500).optional().nullable().or(z.literal('')),
   phones: z.string().trim().max(500).optional().nullable().or(z.literal('')),
@@ -217,6 +218,7 @@ function noSqlSanitizerMiddleware(req, res, next) {
  */
 function escapeHtml(str) {
   if (typeof str !== 'string') return str;
+  if (str.indexOf('<') === -1 && str.indexOf('>') === -1) return str;
   return str
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');

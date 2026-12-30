@@ -27,18 +27,81 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Update global settings (Gemini keys + Portfolio Library + Admin-only 6-digit Access PIN)
+// Fast lightweight endpoint for Laptop <-> Mobile Call Handoff
+router.get('/remote-call', async (req, res) => {
+  try {
+    const doc = await Settings.findOne().select('activeCallDevice remoteCall').lean();
+    const rc = doc?.remoteCall;
+    const isFresh = Boolean(rc?.callId && rc?.createdAt && (Date.now() - new Date(rc.createdAt).getTime() < 60000));
+    res.json({
+      activeCallDevice: doc?.activeCallDevice || 'laptop',
+      remoteCall: isFresh ? rc : null,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.post('/remote-call', async (req, res) => {
+  try {
+    const phone = String(req.body?.phone || '').trim().slice(0, 30);
+    const leadName = String(req.body?.leadName || '').trim().slice(0, 150);
+    const leadId = String(req.body?.leadId || '').trim().slice(0, 64);
+    const targetDevice = req.body?.targetDevice === 'laptop' ? 'laptop' : 'mobile';
+
+    if (!phone) {
+      return res.status(400).json({ message: 'Phone number is required.' });
+    }
+
+    const callId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const remoteCall = {
+      callId,
+      phone,
+      leadName,
+      leadId,
+      targetDevice,
+      createdAt: new Date(),
+    };
+
+    await Settings.findOneAndUpdate(
+      {},
+      { $set: { remoteCall } },
+      { upsert: true }
+    );
+
+    res.json({ success: true, remoteCall });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.delete('/remote-call', async (req, res) => {
+  try {
+    const callId = String(req.query?.callId || req.body?.callId || '').trim();
+    const filter = callId ? { 'remoteCall.callId': callId } : {};
+    await Settings.updateOne(filter, { $set: { remoteCall: null } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Update global settings (Gemini keys + Portfolio Library + Active Call Device + Admin-only 6-digit Access PIN)
 router.put('/', async (req, res) => {
   try {
-    const { geminiApiKeys, newAccessPin, portfolioLibrary } = req.body;
+    const { geminiApiKeys, newAccessPin, portfolioLibrary, activeCallDevice } = req.body;
     let settings = await Settings.findOne().select('+accessPinHash');
 
     if (!settings) {
       settings = new Settings({
         geminiApiKeys: geminiApiKeys || [],
+        activeCallDevice: activeCallDevice === 'mobile' ? 'mobile' : 'laptop',
         portfolioLibrary: portfolioLibrary || DEFAULT_PORTFOLIO_LIBRARY,
       });
     } else {
+      if (activeCallDevice === 'laptop' || activeCallDevice === 'mobile') {
+        settings.activeCallDevice = activeCallDevice;
+      }
       if (geminiApiKeys !== undefined) {
         settings.geminiApiKeys = geminiApiKeys;
       }

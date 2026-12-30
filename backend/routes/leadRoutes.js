@@ -75,7 +75,12 @@ router.get('/export', exportLimiter, authorizeRoles('admin'), async (req, res) =
 router.get('/', async (req, res) => {
   try {
     const departmentFilter = getDepartmentFilter(req);
-    const leads = await Lead.find(departmentFilter).sort({ updatedAt: -1 }).lean();
+    const isLite = req.query.lite === '1' || req.query.lite === 'true';
+    const query = Lead.find(departmentFilter).sort({ updatedAt: -1 });
+    if (isLite) {
+      query.select('-lastAiInsight -socials.callScript -socials.callScriptEnglish -socials.callScriptGujarati');
+    }
+    const leads = await query.lean();
 
     // Format and dynamically mask PII based on requesting user's RBAC role
     const role = req.user?.role || 'agent';
@@ -1084,13 +1089,26 @@ router.post('/:id/ai-calling-kit', async (req, res) => {
       .map(l => `- ${l.title}: ${l.url} (${l.isOwn ? 'our live client project' : 'live design reference'})`)
       .join('\n');
 
+    const callLogs = Array.isArray(lead.callLogs) ? lead.callLogs : [];
+    const callCount = callLogs.length;
+    const isFollowupCall = callCount > 0;
+    const recentLogsText = callLogs
+      .slice(-5)
+      .map((l, idx) => {
+        const dStr = l.date ? new Date(l.date).toLocaleDateString('en-IN') : '';
+        return `Call #${Math.max(1, callCount - Math.min(5, callCount) + idx + 1)} (${dStr}): Status=${l.statusAtTime || '-'}, Type=${l.typeAtTime || '-'}, Outcome=${l.outcome || '-'}, Note="${l.note || ''}"${l.nextFollowup ? `, Next=${new Date(l.nextFollowup).toLocaleDateString('en-IN')} ${l.followupTime || ''} (${l.followupLabel || ''})` : ''}`;
+      })
+      .join('\n');
+
     const result = await callGeminiWithRetry(async genAI => {
       const model = genAI.getGenerativeModel({
         model: 'gemini-2.5-flash',
         generationConfig: { responseMimeType: 'application/json' },
       });
       const prompt = `You are Manthan at Webiox Digital Solution (${portfolioMatch.agencyUrl}).
-Generate a deeply personalized, one-of-a-kind cold-calling kit specifically written for THIS exact business so Manthan sounds natural and uniquely prepared on the call.
+${isFollowupCall
+  ? `Generate a BRAND-NEW, context-aware FOLLOW-UP CALL #${callCount + 1} script specifically written from the logged follow-up notes below. DO NOT repeat a first-time cold-call introduction — continue naturally from what we already discussed!`
+  : `Generate a deeply personalized, one-of-a-kind FIRST COLD-CALLING kit specifically written for THIS exact business so Manthan sounds natural and uniquely prepared on the call.`}
 
 Lead Details:
 - Business Name: ${lead.name}
@@ -1098,27 +1116,31 @@ Lead Details:
 - Category: ${lead.businessType || 'Business'}
 - Locality / City: ${lead.address || lead.city || 'India'} (${lead.city || ''})
 - Ask For / Origin: ${lead.source || 'Website'} | ${lead.leadOrigin || ''}
+- Current Stage: ${lead.status || 'Pending'} (${lead.type || 'Cold'})
+- Preferred Client Language: ${lead.preferredLanguage || 'Auto (Gujarati + English)'}
+- Scheduled Follow-up: ${lead.followupDate ? new Date(lead.followupDate).toLocaleDateString('en-IN') : 'None'} ${lead.followupTime || ''} ${lead.followupLabel ? `(${lead.followupLabel})` : ''}
 - Google Rating & Reviews: ${lead.socials?.rating || '-'}★ (${lead.socials?.reviews || '0'} reviews)
 - Instagram: ${lead.socials?.instagram || 'None'} | IG Followers: ${lead.socials?.instagramFollowers || 'Not listed'}
 - YouTube Subs: ${lead.socials?.youtubeSubscribers || 'None'}
 - Current Website: ${lead.website || 'None / No standalone website'}
 - Existing Facts / Pitch Note: ${lead.socials?.leadFacts || ''} | ${lead.socials?.summary || 'None'}
 
+${isFollowupCall ? `Call & Follow-up History (${callCount} previous interaction${callCount > 1 ? 's' : ''} — MUST shape the next script differently from Call #1!):\n${recentLogsText}\n` : ''}
 Relevant Webiox Demo / Reference Links (${portfolioMatch.categoryLabel}):
 ${linksText || `- ${portfolioMatch.agencyUrl}`}
 
 Return ONE valid JSON object with these exact 6 keys:
 {
-  "leadFacts": "3-4 crisp bullet facts about this specific business to catch their attention on the call (reviews, rating, exact locality, IG/YT presence, website gap).",
-  "whatToBuild": "Specific Webiox deliverable tailored strictly to this business (exact features solving their workflow bottleneck + 1-2 matching URLs).",
-  "callScriptEnglish": "Bespoke, non-generic English VIP business script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
-  "callScriptGujarati": "Bespoke, conversational Gujarati (in clean Roman Gujarati) businessman script tailored to THIS business's locality, numbers, and bottleneck — formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
+  "leadFacts": "${isFollowupCall ? `3-4 crisp bullets summarizing Follow-up #${callCount + 1} context: what was discussed in the latest call, exact business proof (reviews/IG), and what needs to happen on this call.` : `3-4 crisp bullet facts about this specific business to catch their attention on the call (reviews, rating, exact locality, IG/YT presence, website gap).`}",
+  "whatToBuild": "Specific Webiox deliverable tailored strictly to this business (and any features requested in the call logs + 1-2 matching URLs).",
+  "callScriptEnglish": "Bespoke, non-generic English VIP business ${isFollowupCall ? `FOLLOW-UP CALL #${callCount + 1}` : 'FIRST CALL'} script formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
+  "callScriptGujarati": "Bespoke, conversational Gujarati (in clean Roman Gujarati) businessman ${isFollowupCall ? `FOLLOW-UP CALL #${callCount + 1}` : 'FIRST CALL'} script tailored to THIS business's locality, numbers, and ${isFollowupCall ? 'exact previous call notes/objections' : 'website gap'} — formatted with exact numbered steps 1 to 6 separated by blank lines:\n1. Trust Open:\n...\n\n2. Local Hook:\n...\n\n3. Tell the Problem:\n...\n\n4. See the Solution:\n...\n\n5. Local Proof:\n...\n\n6. Easy Close:\n...",
   "whatsappMessage": "Point-wise English WhatsApp outreach pitch (short greeting + 2 bullets + matching URLs + short closing question + '— Manthan, Webiox').",
   "whatsappMessageGujarati": "Point-wise Gujarati Unicode script (ગુજરાતી) WhatsApp outreach pitch for Gujarati businessmen (short greeting 'નમસ્તે ...' + 2 bullets + matching URLs + short closing question + '— મંથન, Webiox')."
 }
 
 Rules:
-- EVERY lead must get unique wording tailored to its specific business name, owner, locality, website status (e.g. third-party carshops.app/grexa.site vs Instagram-only vs zero site), and exact niche pain point — NEVER output generic cookie-cutter lines.
+- EVERY lead and EVERY follow-up stage must get unique wording — NEVER reuse generic cookie-cutter lines or repeat Call #1 verbatim during Follow-up #${callCount + 1}.
 - Only call links labeled 'our live client project' our own work; call 'live design reference' links sample/reference designs.
 - Do NOT put placeholder brackets like [Name] or [Your Name]; use Manthan / Webiox and the lead's real details.`;
       return await model.generateContent(prompt);
@@ -1126,6 +1148,7 @@ Rules:
 
     const parsed = parseGeminiJsonResponse(result.response.text());
     lead.socials = lead.socials || {};
+    lead.socials.callScriptLogCount = callCount;
     if (parsed.leadFacts) lead.socials.leadFacts = cleanExtractedStr(parsed.leadFacts, 1500);
     if (parsed.whatToBuild) lead.socials.whatToBuild = cleanExtractedStr(parsed.whatToBuild, 1500);
     if (parsed.callScriptEnglish) {

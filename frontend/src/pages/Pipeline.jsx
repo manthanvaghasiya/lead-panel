@@ -61,7 +61,7 @@ function Pipeline() {
       setContactActionLead(lead);
       setContactActionType(type);
     } else if (type === 'call') {
-      dialPhoneNumber(numbers[0]);
+      dialPhoneNumber(numbers[0], { leadName: lead.name, leadId: getLeadId(lead) });
     }
   };
 

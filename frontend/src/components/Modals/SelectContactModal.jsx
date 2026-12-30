@@ -132,7 +132,7 @@ export default function SelectContactModal({
   };
 
   const handleCallNumber = (number) => {
-    dialPhoneNumber(number);
+    dialPhoneNumber(number, { leadName: lead?.name, leadId: String(lead?._id || lead?.id || '') });
     onClose();
   };
 

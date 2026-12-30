@@ -5,6 +5,7 @@ import { LayoutDashboard, List, Calendar, FileDown, PieChart, LogOut, Settings a
 import { FaLinkedin, FaGoogle } from 'react-icons/fa';
 import OfflineBadge from './components/PWA/OfflineBadge';
 import ReminderAlarmManager, { ReminderBellControl } from './components/ReminderAlarmManager';
+import RemoteCallManager, { CallDeviceSwitcher } from './components/RemoteCallBridge';
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
 import Login from './pages/Login';
@@ -342,11 +343,15 @@ function Layout({ children }) {
               </button>
               <span className="font-bold text-lg tracking-wide text-slate-800">WEBIOX</span>
             </div>
-            <ReminderBellControl />
+            <div className="flex items-center gap-2">
+              <CallDeviceSwitcher />
+              <ReminderBellControl />
+            </div>
           </div>
 
           <main id="main-scroll-container" className={`flex-1 overflow-y-auto p-4 transition-all duration-300 ${isSidebarCollapsed ? 'md:p-5 lg:p-6' : 'md:p-6 lg:p-7'}`}>
-            <div className="hidden md:flex justify-end mb-2">
+            <div className="hidden md:flex items-center justify-end gap-2 mb-2">
+              <CallDeviceSwitcher />
               <ReminderBellControl />
             </div>
             <ErrorBoundary>
@@ -358,6 +363,7 @@ function Layout({ children }) {
         </div>
       </div>
       <ReminderAlarmManager />
+      <RemoteCallManager />
     </div>
   );
 }

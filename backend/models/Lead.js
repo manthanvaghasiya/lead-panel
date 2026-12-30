@@ -69,6 +69,7 @@ const leadSchema = new mongoose.Schema({
     callScript: { type: String, maxlength: 4000 },
     callScriptEnglish: { type: String, maxlength: 4000 },
     callScriptGujarati: { type: String, maxlength: 4000 },
+    callScriptLogCount: { type: Number, default: 0 },
     hours: { type: String, maxlength: 200 },
     emails: { type: String, maxlength: 500 },
     phones: { type: String, maxlength: 500 },
@@ -95,6 +96,8 @@ const leadSchema = new mongoose.Schema({
 
 leadSchema.index({ updatedAt: -1 });
 leadSchema.index({ department: 1, updatedAt: -1 });
+leadSchema.index({ department: 1, status: 1, updatedAt: -1 });
+leadSchema.index({ department: 1, followupDate: 1 });
 leadSchema.index({ isOldData: 1, department: 1, updatedAt: -1 });
 
 /**

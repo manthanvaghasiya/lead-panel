@@ -521,7 +521,7 @@ function Dashboard() {
                       </div>
 
                       <div className="grid grid-cols-4 sm:flex items-center gap-1.5 sm:gap-2 sm:self-center w-full sm:w-auto pl-2 sm:pl-0">
-                        <a href={buildTelUrl(lead.mobile) || '#'} onClick={(e) => { e.preventDefault(); e.stopPropagation(); markDashLeadInteracted(lid); dialPhoneNumber(lead.mobile); }} className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call (Phone Link / Dialer)">
+                        <a href={buildTelUrl(lead.mobile) || '#'} onClick={(e) => { e.preventDefault(); e.stopPropagation(); markDashLeadInteracted(lid); dialPhoneNumber(lead.mobile, { leadName: lead.name, leadId: lid }); }} className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 sm:border-transparent rounded-xl sm:rounded-lg text-xs font-bold transition-colors shrink-0" title="Call (Phone Link / Mobile)">
                           <Phone size={16} />
                           <span className="sm:hidden">Call</span>
                         </a>

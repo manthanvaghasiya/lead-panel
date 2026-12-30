@@ -28,8 +28,9 @@ const apiClient = axios.create({
 // Client-Side Stale-While-Revalidate Cache (Scoped to active auth token)
 // =========================================================================
 const LEADS_CACHE_KEY_PREFIX = 'webiox_leads_cache_v1_';
-const LEADS_FRESH_TTL_MS = 25000;
-const LEAD_DETAIL_FRESH_TTL_MS = 20000;
+const LEADS_PERSIST_KEY_PREFIX = 'webiox_leads_persist_v1_';
+const LEADS_FRESH_TTL_MS = 120000;
+const LEAD_DETAIL_FRESH_TTL_MS = 90000;
 let memoryLeadsCache = { scope: null, data: null, updatedAt: 0 };
 const leadByIdCache = new Map();
 const leadByIdFetchedAt = new Map();
@@ -51,6 +52,9 @@ export function clearApiCaches() {
     Object.keys(sessionStorage).forEach(k => {
       if (k.startsWith(LEADS_CACHE_KEY_PREFIX)) sessionStorage.removeItem(k);
     });
+    Object.keys(localStorage).forEach(k => {
+      if (k.startsWith(LEADS_PERSIST_KEY_PREFIX)) localStorage.removeItem(k);
+    });
   } catch { /* ignore storage restrictions */ }
 }
 
@@ -68,6 +72,14 @@ export function getCachedLeads() {
         return parsed.data;
       }
     }
+    const persistRaw = localStorage.getItem(LEADS_PERSIST_KEY_PREFIX + scope);
+    if (persistRaw) {
+      const parsed = JSON.parse(persistRaw);
+      if (Array.isArray(parsed?.data) && Date.now() - (parsed.updatedAt || 0) < 24 * 60 * 60 * 1000) {
+        memoryLeadsCache = { scope, data: parsed.data, updatedAt: parsed.updatedAt || 0 };
+        return parsed.data;
+      }
+    }
   } catch { /* ignore parse errors */ }
   return null;
 }
@@ -78,9 +90,13 @@ export function setCachedLeads(leadsArray) {
   const now = Date.now();
   memoryLeadsCache = { scope, data: leadsArray, updatedAt: now };
   try {
-    // Keep sessionStorage snapshot bounded so large multi-thousand datasets never exceed quota
+    // Keep snapshots bounded so large multi-thousand datasets never exceed storage quota
     if (leadsArray.length <= 1500) {
-      sessionStorage.setItem(LEADS_CACHE_KEY_PREFIX + scope, JSON.stringify({ updatedAt: now, data: leadsArray }));
+      const serialized = JSON.stringify({ updatedAt: now, data: leadsArray });
+      sessionStorage.setItem(LEADS_CACHE_KEY_PREFIX + scope, serialized);
+      if (serialized.length < 3500000) {
+        localStorage.setItem(LEADS_PERSIST_KEY_PREFIX + scope, serialized);
+      }
     }
   } catch { /* ignore quota errors */ }
 }
@@ -88,14 +104,23 @@ export function setCachedLeads(leadsArray) {
 function patchLeadInCache(updatedLead) {
   if (!updatedLead || !updatedLead._id) return;
   const key = `${getTokenScope()}:${updatedLead._id}`;
-  leadByIdCache.set(key, updatedLead);
+  const existing = leadByIdCache.get(key);
+  const merged = existing?._fullLoaded
+    ? {
+        ...existing,
+        ...updatedLead,
+        socials: { ...(existing.socials || {}), ...(updatedLead.socials || {}) },
+        _fullLoaded: Boolean(updatedLead._fullLoaded ?? existing._fullLoaded),
+      }
+    : updatedLead;
+  leadByIdCache.set(key, merged);
   leadByIdFetchedAt.set(key, Date.now());
   const current = getCachedLeads();
   if (!current) return;
   const idx = current.findIndex(l => l._id === updatedLead._id);
   if (idx !== -1) {
     const next = [...current];
-    next[idx] = updatedLead;
+    next[idx] = merged;
     setCachedLeads(next);
   }
 }
@@ -173,30 +198,36 @@ apiClient.interceptors.response.use(
 );
 
 
-export const getLeads = ({ force = false } = {}) => {
+export const getLeads = ({ force = false, full = false } = {}) => {
   const scope = getTokenScope();
   const cached = getCachedLeads();
   if (
     !force &&
+    !full &&
     Array.isArray(cached) &&
     memoryLeadsCache.scope === scope &&
     Date.now() - (memoryLeadsCache.updatedAt || 0) < LEADS_FRESH_TTL_MS
   ) {
     return Promise.resolve({ data: cached, fromCache: true });
   }
-  if (inFlightLeadsReq && inFlightLeadsReq.scope === scope) {
+  if (!full && inFlightLeadsReq && inFlightLeadsReq.scope === scope) {
     return inFlightLeadsReq.promise;
   }
-  const promise = apiClient.get('/leads').then((res) => {
+  const url = full ? '/leads' : '/leads?lite=1';
+  const promise = apiClient.get(url).then((res) => {
     const list = Array.isArray(res.data) ? res.data : (res.data?.leads || []);
-    setCachedLeads(list);
+    if (!full) {
+      setCachedLeads(list);
+    }
     return res;
   }).finally(() => {
-    if (inFlightLeadsReq?.scope === scope) {
+    if (!full && inFlightLeadsReq?.scope === scope) {
       inFlightLeadsReq = null;
     }
   });
-  inFlightLeadsReq = { scope, promise };
+  if (!full) {
+    inFlightLeadsReq = { scope, promise };
+  }
   return promise;
 };
 
@@ -205,7 +236,7 @@ export const getLead = (id, { force = false } = {}) => {
   const cacheKey = `${scope}:${id}`;
   const cached = leadByIdCache.get(cacheKey);
   const lastFetched = leadByIdFetchedAt.get(cacheKey) || 0;
-  if (!force && cached && Date.now() - lastFetched < LEAD_DETAIL_FRESH_TTL_MS) {
+  if (!force && cached?._fullLoaded && Date.now() - lastFetched < LEAD_DETAIL_FRESH_TTL_MS) {
     return Promise.resolve({ data: cached, fromCache: true });
   }
   if (inFlightLeadById.has(cacheKey)) {
@@ -213,9 +244,11 @@ export const getLead = (id, { force = false } = {}) => {
   }
   const promise = apiClient.get(`/leads/${id}`).then((res) => {
     if (res.data?._id) {
-      leadByIdCache.set(cacheKey, res.data);
+      const fullLead = { ...res.data, _fullLoaded: true };
+      res.data = fullLead;
+      leadByIdCache.set(cacheKey, fullLead);
       leadByIdFetchedAt.set(cacheKey, Date.now());
-      patchLeadInCache(res.data);
+      patchLeadInCache(fullLead);
     }
     return res;
   }).finally(() => {
@@ -223,6 +256,11 @@ export const getLead = (id, { force = false } = {}) => {
   });
   inFlightLeadById.set(cacheKey, promise);
   return promise;
+};
+
+export const prefetchLeadById = (id) => {
+  if (!id) return;
+  getLead(id).catch(() => {});
 };
 
 export const createLead = async (data) => {
@@ -318,6 +356,15 @@ export const updateSettings = async (data) => {
   }
   return res;
 };
+
+export const sendRemoteCallHandoff = (payload) =>
+  apiClient.post('/settings/remote-call', payload);
+
+export const fetchRemoteCallHandoff = () =>
+  apiClient.get('/settings/remote-call');
+
+export const clearRemoteCallHandoff = (callId = '') =>
+  apiClient.delete(`/settings/remote-call${callId ? `?callId=${encodeURIComponent(callId)}` : ''}`);
 
 // LinkedIn Endpoints
 export const getLinkedInContacts = (params) => apiClient.get('/linkedin', { params });

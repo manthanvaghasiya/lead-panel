@@ -39,6 +39,61 @@ export const extractMobileNumbers = (mobileStr) => {
 
 const WHATSAPP_MODE_KEY = 'webiox_whatsapp_open_mode_v1';
 const WHATSAPP_WEB_TARGET = 'webiox_whatsapp_web';
+const CALL_TARGET_DEVICE_KEY = 'webiox_call_target_device_v1';
+const THIS_DEVICE_ROLE_KEY = 'webiox_this_device_role_v1';
+
+export function isLikelyMobileDevice() {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.Capacitor?.isNativePlatform?.()) return true;
+  } catch {
+    // ignore
+  }
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+}
+
+export function getThisDeviceRole() {
+  try {
+    const val = localStorage.getItem(THIS_DEVICE_ROLE_KEY);
+    if (val === 'mobile' || val === 'laptop') return val;
+  } catch {
+    // ignore
+  }
+  return isLikelyMobileDevice() ? 'mobile' : 'laptop';
+}
+
+export function saveThisDeviceRole(role) {
+  const safe = role === 'mobile' ? 'mobile' : 'laptop';
+  try {
+    localStorage.setItem(THIS_DEVICE_ROLE_KEY, safe);
+  } catch {
+    // ignore
+  }
+  return safe;
+}
+
+export function getCallTargetDevice() {
+  try {
+    const val = localStorage.getItem(CALL_TARGET_DEVICE_KEY);
+    if (val === 'mobile' || val === 'laptop') return val;
+  } catch {
+    // ignore
+  }
+  return isLikelyMobileDevice() ? 'mobile' : 'laptop';
+}
+
+export function saveCallTargetDevice(target) {
+  const safe = target === 'mobile' ? 'mobile' : 'laptop';
+  try {
+    localStorage.setItem(CALL_TARGET_DEVICE_KEY, safe);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('webiox:call-device-changed', { detail: safe }));
+    }
+  } catch {
+    // ignore
+  }
+  return safe;
+}
 
 export function getWhatsAppOpenMode() {
   try {
@@ -89,7 +144,7 @@ const triggerProtocolLink = (href) => {
   }
 };
 
-export const dialPhoneNumber = (mobile) => {
+export const dialPhoneNumber = (mobile, meta = {}) => {
   const telUrl = buildTelUrl(mobile);
   if (!telUrl) return false;
   try {
@@ -100,6 +155,28 @@ export const dialPhoneNumber = (mobile) => {
   } catch {
     // ignore storage errors
   }
+
+  const thisRole = getThisDeviceRole();
+  const targetDevice = getCallTargetDevice();
+  if (!meta?.forceLocal && thisRole === 'laptop' && targetDevice === 'mobile') {
+    const numbers = extractMobileNumbers(mobile);
+    const cleanPhone = numbers[0] || normalizeSinglePhoneDigits(mobile);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('webiox:remote-call-dispatch', {
+          detail: {
+            phone: cleanPhone,
+            telUrl,
+            leadName: meta?.leadName || '',
+            leadId: meta?.leadId || '',
+            targetDevice: 'mobile',
+          },
+        })
+      );
+      return true;
+    }
+  }
+
   return triggerProtocolLink(telUrl);
 };
 
@@ -766,8 +843,21 @@ export const buildDefaultCallingKit = (lead) => {
   if (ownWork.length > 0 && !customWhatToBuild.includes('http')) buildParts.push(`Our Live Work: ${ownWork.join(' | ')}`);
   if (refWork.length > 0 && !customWhatToBuild.includes('http')) buildParts.push(`Design Reference: ${refWork.join(' | ')}`);
 
-  // Dynamic personalized proof & hooks seeded per lead so every script reads distinctly
-  const seed = `${lead._id || ''}:${bizName}:${lead.mobile || ''}`;
+  // Inspect call logs to build a fresh Follow-up Call #N script instead of repeating Call #1
+  const logs = Array.isArray(lead.callLogs) ? lead.callLogs : [];
+  const callCount = logs.length;
+  const isFollowupCall = callCount > 0;
+  const callNumber = callCount + 1;
+  const latestLog = isFollowupCall ? logs[logs.length - 1] : null;
+  const prevNoteRaw = String(latestLog?.note || '').trim();
+  const prevOutcome = String(latestLog?.outcome || '').trim();
+  const followupLabel = String(lead.followupLabel || latestLog?.followupLabel || '').trim();
+  const cleanFollowupTopic = prevNoteRaw
+    .replace(/^(hot|warm|cold|lost|pending|contacted|send detail|follow-up letter|in process|called|callback)\b[\s\-:–—]*/i, '')
+    .trim();
+
+  // Dynamic personalized proof & hooks seeded per lead + call count so every stage reads distinctly
+  const seed = `${lead._id || ''}:${bizName}:${lead.mobile || ''}:call${callNumber}`;
   const proofPieces = [];
   if (rating && reviewsNum) proofPieces.push(`${rating} (${reviewsNum} reviews)`);
   else if (rating) proofPieces.push(`${rating} Google rating`);
@@ -776,16 +866,192 @@ export const buildDefaultCallingKit = (lead) => {
   const proofHook = proofPieces.join(' + ');
   const proofDisplay = ownWork.length ? ownWork[0] : (refWork.length ? `${refWork[0]}` : portfolioMatch.agencyUrl);
 
+  if (isFollowupCall) {
+    const combinedCtx = `${prevNoteRaw} ${prevOutcome} ${followupLabel} ${lead.status || ''}`.toLowerCase();
+    const isNoAnswer = /didn'?t pick|not picked|no answer|busy|not reachable|switched off|ringing|unanswered|try again|retry/.test(combinedCtx);
+    const isPricing = /price|pricing|rate|cost|budget|quote|quotation|estimate|package|charge|discount|kitna|bhav/.test(combinedCtx);
+    const isDemoReview = /demo|link|sample|example|portfolio|website|whatsapp|sent|detail|check|joyu|dekha/.test(combinedCtx);
+    const isMeeting = /meeting|meet|zoom|gmeet|office|visit|partner|tomorrow|monday|scheduled|final|confirm/.test(combinedCtx);
+
+    const lastDateStr = latestLog?.date ? new Date(latestLog.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'last call';
+    const shortTopic = cleanFollowupTopic && cleanFollowupTopic.length > 4
+      ? (cleanFollowupTopic.length > 110 ? `${cleanFollowupTopic.slice(0, 107)}...` : cleanFollowupTopic)
+      : (followupLabel || `Follow-up after ${lastDateStr}`);
+
+    const followupFacts = [
+      `• Stage: Follow-up Call #${callNumber} (${lead.status || 'Active'} • ${lead.type || 'Warm'})`,
+      `• Last Call (${lastDateStr}): ${prevNoteRaw || 'Logged follow-up'}`,
+      ...(followupLabel ? [`• Reminder Goal: ${followupLabel}${lead.followupTime ? ` at ${lead.followupTime}` : ''}`] : []),
+      ...(factLines.slice(0, 2)),
+    ];
+
+    let fGujOpen = '';
+    let fGujHook = '';
+    let fGujProblem = '';
+    let fGujSolution = '';
+    let fGujProof = '';
+    let fGujClose = '';
+
+    let fEngOpen = '';
+    let fEngHook = '';
+    let fEngProblem = '';
+    let fEngSolution = '';
+    let fEngProof = '';
+    let fEngClose = '';
+
+    if (isNoAnswer) {
+      fGujOpen = pickVariant(seed + 'fgo', [
+        `"Namaste ${owner}, Manthan bolu chu Webiox Surat mathi. Chhele ${lastDateStr} na try karyo hato pan lagyu ke tame busy hata — atyare 1 minute vaat thai sake?"`,
+        `"Jay Shree Krishna ${owner}! Hu Manthan Webiox mathi — ${bizName} mate WhatsApp par reference moklyo hato, call connect navto thayo etle quick check-in mate phone karyo."`,
+      ]);
+      fGujHook = `"Me tamara ${bizName} (${locality}) mate ${proofHook || category} joyi ne ek short live demo ready rakhyo che."`;
+      fGujProblem = `Aapno time bagadva nathi mangto — bas etlu jaanvu tu ke tame WhatsApp par mokleli live link joi ke haju jovanu baki che?`;
+      fGujSolution = `Jo haal ${bizName} ma inquiries WhatsApp/call par manually handle thati hoy, to ${buildSummary.split('+')[0].trim()} thi badhu automatic thai jaay che.`;
+      fGujProof = `"Aa system tame live ${proofDisplay} par 30 second ma check kari sako cho."`;
+      fGujClose = `"Jo atyare busy ho to kai vandho nai — hu WhatsApp par 2-minute no quick video mokli dau? Kayo time tamara mate best rahe call mate?"`;
+
+      fEngOpen = pickVariant(seed + 'feo', [
+        `"Hi ${owner}, Manthan calling from Webiox. Tried reaching you on ${lastDateStr} — caught you at a better 60-second window right now?"`,
+        `"Hello ${owner}, quick follow-up from Manthan at Webiox regarding ${bizName}. Didn't want to spam — just checking if you saw the reference I shared?"`,
+      ]);
+      fEngHook = `"I kept your ${bizName} benchmark (${proofHook || category}) aside so we don't repeat anything unnecessary."`;
+      fEngProblem = `Most ${category} owners miss warm leads simply because replying to every inquiry manually on calls gets hectic during peak hours.`;
+      fEngSolution = `Our setup automates that into ${buildSummary.split('+')[0].trim()} — zero ad spend needed.`;
+      fEngProof = `"You can verify the exact speed and flow right on ${proofDisplay}."`;
+      fEngClose = `"Should I resend the 2-minute preview link on WhatsApp now, or lock a quick 5-minute callback at 4 PM / tomorrow morning?"`;
+    } else if (isPricing) {
+      fGujOpen = pickVariant(seed + 'fgp', [
+        `"Namaste ${owner}, Manthan bolu chu Webiox mathi! Aapni chheli vaat '${shortTopic}' par thai hati — tamara requirement mujab crystal-clear plan ane budget ready kari lidho che."`,
+        `"Jay Shree Krishna ${owner}, Call #${callNumber} mate connect karyu — tame ${bizName} mate budget/package ni vigat puchhi hati, e exact breakdown share karvu hatu."`,
+      ]);
+      fGujHook = `"${bizName} mate tame je custom features mangya che (${lastDateStr} call mujab), eni sathe tamari ${proofHook || category} brand value seedhi double thai sake."`;
+      fGujProblem = `Sasti generic template site ma speed ane WhatsApp conversion nathi maltu — pachhi paisa kharchya pachi pan inquiry nathi vadhti.`;
+      fGujSolution = `Ame Webiox ma clean milestone-wise structure rakhiye chiye: custom design + automated WhatsApp flow, ek vaar setup ane lifetime ownership (koi monthly commission nai).`;
+      fGujProof = `"Aa j quality level par ame ${proofDisplay} delivery karyu che — speed ane mobile UX tamari same che."`;
+      fGujClose = `"Hu tamne WhatsApp par 2 package option (Standard vs Complete Automation) ane exact delivery days mokli dau? Aaje saanj sudhi review kariye?"`;
+
+      fEngOpen = pickVariant(seed + 'fep', [
+        `"Hello ${owner}, Manthan from Webiox following up on '${shortTopic}' from our ${lastDateStr} call. I've put together the exact scope and milestone breakdown for ${bizName}."`,
+        `"Hi ${owner}, circling back on the pricing & scope we discussed for ${bizName} — got two minutes to lock the best option for your budget?"`,
+      ]);
+      fEngHook = `"Because ${bizName} already has strong trust (${proofHook || locality}), we don't need bloated extras — only high-ROI features that convert inquiries fast."`;
+      fEngProblem = `Cheap cookie-cutter templates slow down on mobile and force clients to message back-and-forth without converting.`;
+      fEngSolution = `We structure ${buildSummary.split('+')[0].trim()} cleanly in two milestone phases with full source ownership and WhatsApp lead routing.`;
+      fEngProof = `"Delivered with the same production quality seen on ${proofDisplay}."`;
+      fEngClose = `"I'll send the crisp 2-option proposal with timeline right now on WhatsApp — shall we target kickoff this week?"`;
+    } else if (isDemoReview) {
+      fGujOpen = pickVariant(seed + 'fgd', [
+        `"Namaste ${owner}, Manthan bolu chu Webiox Surat mathi! Chheli vaat mujab me tamne WhatsApp par live demo moklyo hato — ${bizName} mate e flow kevo lagyo?"`,
+        `"Hello ${owner}, Follow-up Call #${callNumber} — aapni '${shortTopic}' vaat pachi me live samples share karya hata, e check karvano time malyo?"`,
+      ]);
+      fGujHook = `"Khas kari ne ${proofDisplay} ma mobile par je speed ane direct WhatsApp inquiry button che — e tamara ${bizName} na customers mate best kaam kare."`;
+      fGujProblem = `Ghana clients demo juve che pan samajhta nathi ke emna dhandha ma exact kayo change aavse — etle decision delay thay che.`;
+      fGujSolution = `Tamara ${bizName} mate aapde e j design ni andar tamaru branding, ${locality} nu focus ane direct customer intake form custom set karishu.`;
+      fGujProof = `"Aa benchmark par j other Gujarat clients nu conversion vadhyu che (${proofDisplay})."`;
+      fGujClose = `"Demo ma tamne sabthi vadhu su pasand aavyu — ane ${bizName} mate ema su add karavu che? Aaje 5 minute ma final scope lock kariye?"`;
+
+      fEngOpen = pickVariant(seed + 'fed', [
+        `"Hi ${owner}, Manthan from Webiox following up after sharing the live examples for ${bizName}. Did you get a quick glance at the flow?"`,
+        `"Hello ${owner}, touching base after our ${lastDateStr} conversation ('${shortTopic}') — curious which part of the live demo stood out most for ${bizName}?"`,
+      ]);
+      fEngHook = `"Specifically on ${proofDisplay}, notice how fast pages open on mobile and route buyers straight into WhatsApp with full context."`;
+      fEngProblem = `Without customizing that flow specifically around ${bizName}'s services and ${locality} audience, visitors drop off before messaging.`;
+      fEngSolution = `We adapt that exact architecture for ${bizName} with ${buildSummary.split('+')[0].trim()} and zero third-party clutter.`;
+      fEngProof = `"Backed by live deployments like ${proofDisplay}."`;
+      fEngClose = `"What's one thing you'd like added or adjusted for ${bizName} so I can send the final timeline and kickoff plan today?"`;
+    } else if (isMeeting) {
+      fGujOpen = pickVariant(seed + 'fgm', [
+        `"Namaste ${owner}, Manthan bolu chu Webiox mathi! Aapdo ${followupLabel || 'scheduled call / meeting'} fix hato ('${shortTopic}') — aaje ${bizName} mate final blueprint discuss karva ready cho?"`,
+        `"Jay Shree Krishna ${owner}, aapni scheduled vaat mujab call karyo che — ${bizName} na next step mate 3-4 minute vaat kari laiye?"`,
+      ]);
+      fGujHook = `"Chheli vaatchit pachi me ${bizName} mate exact architecture plan taiyar rakhvama aavyo che (${proofHook || category})."`;
+      fGujProblem = `Aapde vaat kari hati e pramane, delay thava thi roz ni local inquiries compete karta loko pase shift thai rahi che.`;
+      fGujSolution = `Aaje aapde decide kariye to 7-10 divas ma ${buildSummary.split('+')[0].trim()} live thai jaay — ane tamaro staff zero tension sathe lead handle kari sake.`;
+      fGujProof = `"Live proof tarike ${proofDisplay} tamari same che j."`;
+      fGujClose = `"To ${owner}, aa week ma project start karva mate kayo step baki che — partner discussion ke quick Zoom walkthrough?"`;
+
+      fEngOpen = pickVariant(seed + 'fem', [
+        `"Hello ${owner}, Manthan calling as scheduled for ${followupLabel || 'our follow-up'} regarding '${shortTopic}'. Ready for a focused 3-minute walkthrough for ${bizName}?"`,
+        `"Hi ${owner}, following up on our scheduled discussion for ${bizName} — I have the execution plan ready based on our last talk."`,
+      ]);
+      fEngHook = `"Since our last conversation on ${lastDateStr}, I aligned the exact deliverables around ${bizName}'s workflow in ${locality}."`;
+      fEngProblem = `Every week delayed leaves high-intent buyers in ${city} bouncing to competitors or stuck in unorganized DMs.`;
+      fEngSolution = `We can ship ${buildSummary.split('+')[0].trim()} in a fast sprint and connect every inquiry directly to your phone.`;
+      fEngProof = `"Same proven build quality as ${proofDisplay}."`;
+      fEngClose = `"Shall we finalize the milestone scope today and lock your launch slot for this week?"`;
+    } else {
+      fGujOpen = pickVariant(seed + 'fgc', [
+        `"Namaste ${owner}, Manthan bolu chu Webiox Surat mathi! Chhele ${lastDateStr} na aapni '${shortTopic}' par vaat thai hati — eno next step check karva Follow-up Call #${callNumber} karyo che."`,
+        `"Jay Shree Krishna ${owner}, kem cho? Hu Manthan Webiox mathi — tamari sathe ${lastDateStr} na ${bizName} vishe vaat thai hati, tena par ek navo update ane clear plan layi ne aavyo chu."`,
+        `"Hello ${owner}, Manthan here from Webiox! Aapni pichhli vaat ('${shortTopic}') pachi ${bizName} mate me ek bespoke setup note ready kari che — 2 minute free cho?"`,
+      ]);
+      fGujHook = `"${bizName} mate aapde je discuss karyu tu — '${shortTopic}' — tena par focus kari ne tamara ${proofHook || category} trust ne direct booking ma badalvanu che."`;
+      fGujProblem = `Aapne khabar che ke ${locality} ma competition vadhi rahyu che — jo customer ne turant clean info ane instant booking na male to lead thandi padi jaay che.`;
+      fGujSolution = `Pichhli vaat pramane, ${bizName} mate ${buildSummary.split('+')[0].trim()} mukhyatvethi kaam karse — saral interface ane WhatsApp automation sathe.`;
+      fGujProof = `"Aa j type no live benchmark tame ${proofDisplay} par joi sako cho."`;
+      fGujClose = pickVariant(seed + 'fgcl', [
+        `"Aapni aaj ni vaat par thi hu WhatsApp par custom 3-point blueprint mokli dau? Paachhu call kyare karu — aaje saanje ke kaale?"`,
+        `"Ek nano 5-minute demo screen-share kariye athva WhatsApp par crisp checklist moklu — tamare su easy padse?"`,
+      ]);
+
+      fEngOpen = pickVariant(seed + 'fec', [
+        `"Hello ${owner}, Manthan from Webiox following up on our ${lastDateStr} call regarding '${shortTopic}' for ${bizName}. Got 2 quick minutes?"`,
+        `"Hi ${owner}, circling back for Follow-up #${callNumber} on ${bizName} — after our talk about '${shortTopic}', I refined a sharper rollout plan for you."`,
+        `"Good day ${owner}, Manthan here from Webiox Digital Solution. Touching base right after '${shortTopic}' so we keep momentum moving on ${bizName}."`,
+      ]);
+      fEngHook = `"Building directly on what you shared ('${shortTopic}'), ${bizName} has an immediate win in ${locality} given your ${proofHook || category} traction."`;
+      fEngProblem = `Right now without resolving that workflow gap, warm prospects still end up waiting on manual replies or drifting away.`;
+      fEngSolution = `Tailored directly to our last conversation: we implement ${buildSummary.split('+')[0].trim()} with fast mobile UX and automated WhatsApp follow-through.`;
+      fEngProof = `"We've proven this exact architecture live at ${proofDisplay}."`;
+      fEngClose = pickVariant(seed + 'fecl', [
+        `"I'll drop this tailored summary on WhatsApp right after our call — would you prefer reviewing timeline details tomorrow morning or later today?"`,
+        `"Let's lock the next small step: 5-minute live walkthrough or a tailored quote PDF on WhatsApp — which helps you decide faster?"`,
+      ]);
+    }
+
+    const gujFollowupScript = [
+      `1. Trust Open:\n${fGujOpen}`,
+      `2. Local Hook:\n${fGujHook}`,
+      `3. Tell the Problem:\n"${fGujProblem}"`,
+      `4. See the Solution:\n"${fGujSolution}"`,
+      `5. Local Proof:\n${fGujProof}`,
+      `6. Easy Close:\n${fGujClose}`,
+    ].join('\n\n');
+
+    const engFollowupScript = [
+      `1. Trust Open:\n${fEngOpen}`,
+      `2. Local Hook:\n${fEngHook}`,
+      `3. Tell the Problem:\n"${fEngProblem}"`,
+      `4. See the Solution:\n"${fEngSolution}"`,
+      `5. Local Proof:\n${fEngProof}`,
+      `6. Easy Close:\n${fEngClose}`,
+    ].join('\n\n');
+
+    return {
+      leadFacts: followupFacts.join('\n'),
+      whatToBuild: buildParts.join('\n'),
+      callScript: gujFollowupScript,
+      callScriptEnglish: engFollowupScript,
+      callScriptGujarati: gujFollowupScript,
+      matchedLinks: sampleLinks,
+      isFollowupScript: true,
+      callNumber,
+      stageLabel: `Follow-up Call #${callNumber}`,
+    };
+  }
+
   const gujOpen = pickVariant(seed + 'go', [
     `"Namaste ${owner}, kem cho? Hu Manthan bolu chu, Webiox Surat mathi. Kaale ${bizName} mate WhatsApp par ek nano reference moklyu tu — khali 45 second vaat thai sake?"`,
     `"Jay Shree Krishna ${owner}! Hu Manthan vaat karu chu Webiox Digital Solution mathi. Tamari ${locality} wali ${bizName} vishe ek kaam no idea share karvo hato — 1 minute free cho?"`,
     `"Hello ${owner}, Manthan here from Webiox Digital Solution. Tamari ${category} business ${bizName} mate ek quick technical observation hati — 1 minute aapi sako?"`,
+    `"Namaste ${owner}, Surat thi Manthan bolu chu Webiox Digital Solution mathi. Me ${bizName} ni online presence check kari — ek nano suggestion aapvu hatu, free cho?"`,
   ]);
 
   const gujHook = proofHook
     ? pickVariant(seed + 'gh', [
         `"Me check karyu ke ${locality} ma ${bizName} ne ${proofHook} che — customer bharoso etlo jabardast banavyo che tame!"`,
         `"Google Maps par ${bizName} no record joyo (${proofHook}) — aa level ni reputation ${city} ma bau ocha loko pase hoy che."`,
+        `"Tamari ${category} category ma ${bizName} pase ${proofHook} che — e clear batave che ke client tamara kaam thi khush che."`,
       ])
     : `"Me haal j ${locality} ma ${bizName} ni profile joi — tamaru ${category} kaam saru chali rahyu che."`;
 
@@ -795,17 +1061,22 @@ export const buildDefaultCallingKit = (lead) => {
 
   const gujClose = pickVariant(seed + 'gc', [
     `"Hu tamne WhatsApp par 2-minute no live demo link moklu? Jo kaam nu lage to kaale 5 minute call par discuss kariye — sawar ke saanje kayo time barabar rahe?"`,
-    `"Bas 2 minute tamara phone ma aa live example kholi ne joo — pasand aave to aapde ${bizName} mate exact cost & timeline share karu, chalશે?"`,
+    `"Bas 2 minute tamara phone ma aa live example kholi ne joo — pasand aave to aapde ${bizName} mate exact cost & timeline share karu, chalse?"`,
+    `"Tamara free time ma ek vaar live demo link WhatsApp par check kari jojo — kaale 11 vage ke 4 vage call par vaat kariye?"`,
   ]);
 
   const engOpen = pickVariant(seed + 'eo', [
     `"Hello ${owner}, Manthan calling from Webiox Digital Solution (${portfolioMatch.agencyUrl}). I noticed ${bizName} in ${locality} and dropped a quick note — can I take 45 seconds?"`,
     `"Hi ${owner}, this is Manthan from Webiox. I was reviewing top ${category} businesses in ${city} and had a specific tech upgrade idea for ${bizName} — got a quick minute?"`,
     `"Good day ${owner}, Manthan here from Webiox Digital Solution. We build custom systems for ${portfolioMatch.categoryLabel} — may I share one quick gap I spotted for ${bizName}?"`,
+    `"Hello ${owner}, Manthan from Webiox reaching out directly. I checked ${bizName}'s digital presence in ${locality} and spotted an easy conversion upgrade — free for 45 seconds?"`,
   ]);
 
   const engHook = proofHook
-    ? `"${bizName} already stands out in ${locality} with ${proofHook} — you've clearly earned strong organic customer trust."`
+    ? pickVariant(seed + 'eh', [
+        `"${bizName} already stands out in ${locality} with ${proofHook} — you've clearly earned strong organic customer trust."`,
+        `"Having ${proofHook} in ${city} puts ${bizName} ahead of most local ${category} competitors on credibility."`,
+      ])
     : `"${bizName} has built a solid presence in ${locality} for ${category}."`;
 
   const engProof = ownWork.length
@@ -815,6 +1086,7 @@ export const buildDefaultCallingKit = (lead) => {
   const engClose = pickVariant(seed + 'ec', [
     `"Can I send a 2-minute live walkthrough link on WhatsApp right now so you can check it between calls, and we connect tomorrow for 5 minutes?"`,
     `"If you're open, I'll text you the live demo link + a 3-point plan for ${bizName} on WhatsApp — would morning or evening work better for a quick chat?"`,
+    `"Let me send one live demo link on WhatsApp so you can inspect the mobile speed yourself — shall we reconnect briefly tomorrow?"`,
   ]);
 
   const gujaratiScript = [
@@ -842,6 +1114,9 @@ export const buildDefaultCallingKit = (lead) => {
     callScriptEnglish: englishScript,
     callScriptGujarati: gujaratiScript,
     matchedLinks: sampleLinks,
+    isFollowupScript: false,
+    callNumber: 1,
+    stageLabel: 'First Call',
   };
 };
 
