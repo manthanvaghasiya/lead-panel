@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads, prefetchLeadById } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay, countNoPickupLogs, isLostNotPickupLead, resolveNotPickupLostPrompt } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay, countNoPickupLogs, isLostNotPickupLead, resolveNotPickupLostPrompt, parseScheduleFromNoteText } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -1658,6 +1658,7 @@ function AddLeadModal({ onClose, onSuccess }) {
         followupImagePayload?.base64 || null,
         followupImagePayload?.mimeType || null
       );
+      const localSched = parseScheduleFromNoteText(followupMagicText || data.note || '');
 
       const filled = [];
       setFormData(prev => {
@@ -1678,9 +1679,24 @@ function AddLeadModal({ onClose, onSuccess }) {
           next.status = data.statusAtTime;
           filled.push('Status');
         }
-        if (data.nextFollowup) {
-          next.followupDate = data.nextFollowup;
+        const resolvedDate = data.nextFollowup || localSched.followupDate;
+        const resolvedTime = data.followupTime || localSched.followupTime;
+        const resolvedLabel = data.followupLabel || localSched.followupLabel;
+        const resolvedImp = Boolean(data.followupImportant || localSched.followupImportant);
+        if (resolvedDate) {
+          next.followupDate = resolvedDate;
           filled.push('Follow-up Date');
+        }
+        if (resolvedTime) {
+          next.followupTime = resolvedTime;
+          filled.push('Time');
+        }
+        if (resolvedLabel) {
+          next.followupLabel = resolvedLabel;
+        }
+        if (resolvedImp) {
+          next.followupImportant = true;
+          filled.push('Alarm 🔔');
         }
         return next;
       });
@@ -2118,6 +2134,16 @@ function AddLeadModal({ onClose, onSuccess }) {
                       if (val.toLowerCase().includes('lost') || val.toLowerCase().includes('close')) {
                         updates.status = 'Lost';
                         updates.followupDate = '';
+                        updates.followupTime = '';
+                        updates.followupImportant = false;
+                      } else {
+                        const parsedSched = parseScheduleFromNoteText(val);
+                        if (parsedSched.matched) {
+                          if (parsedSched.followupDate) updates.followupDate = parsedSched.followupDate;
+                          if (parsedSched.followupTime) updates.followupTime = parsedSched.followupTime;
+                          if (parsedSched.followupLabel) updates.followupLabel = parsedSched.followupLabel;
+                          if (parsedSched.followupImportant) updates.followupImportant = true;
+                        }
                       }
                       setFormData({ ...formData, ...updates });
                     }}
@@ -2294,13 +2320,21 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
         imagePayload?.base64 || null,
         imagePayload?.mimeType || null
       );
+      const localSched = parseScheduleFromNoteText(magicText || data.note || '');
+      const resolvedDate = data.nextFollowup || localSched.followupDate;
+      const resolvedTime = data.followupTime || localSched.followupTime;
+      const resolvedLabel = data.followupLabel || localSched.followupLabel;
+      const resolvedImp = Boolean(data.followupImportant || localSched.followupImportant);
 
       setFormData(prev => ({
         ...prev,
         note: data.note || prev.note,
         typeAtTime: ['Hot', 'Warm', 'Cold', 'Won', 'Lost'].includes(data.typeAtTime) ? data.typeAtTime : prev.typeAtTime,
         statusAtTime: ['Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost'].includes(data.statusAtTime) ? data.statusAtTime : prev.statusAtTime,
-        nextFollowup: data.nextFollowup ? data.nextFollowup : prev.nextFollowup
+        nextFollowup: resolvedDate || prev.nextFollowup,
+        followupTime: resolvedTime || prev.followupTime,
+        followupLabel: resolvedLabel || prev.followupLabel,
+        followupImportant: resolvedImp || prev.followupImportant,
       }));
       setMagicText('');
       setImagePayload(null);
@@ -2347,12 +2381,18 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
     setLoading(true);
     const submittedNote = formData.note.trim();
     try {
+      const parsedSched = parseScheduleFromNoteText(submittedNote);
+      const effectiveNextDate = formData.nextFollowup || parsedSched.followupDate || '';
+      const effectiveTime = effectiveNextDate ? (formData.followupTime || parsedSched.followupTime || '') : '';
+      const effectiveLabel = effectiveNextDate ? (formData.followupLabel || parsedSched.followupLabel || '') : '';
+      const effectiveImp = effectiveNextDate ? Boolean(formData.followupImportant || parsedSched.followupImportant) : false;
+
       const resolved = resolveNotPickupLostPrompt({
         lead,
         note: submittedNote,
         status: formData.statusAtTime,
         type: formData.typeAtTime,
-        nextFollowup: formData.nextFollowup,
+        nextFollowup: effectiveNextDate,
       });
       const { data } = await addCallLog(lead._id, {
         note: resolved.note,
@@ -2361,9 +2401,9 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
         preferredLanguage: formData.preferredLanguage || '',
         outcome: resolved.outcome || '',
         nextFollowup: resolved.nextFollowup || null,
-        followupTime: resolved.nextFollowup ? (formData.followupTime || '') : '',
-        followupLabel: resolved.nextFollowup ? (formData.followupLabel || '') : '',
-        followupImportant: resolved.nextFollowup ? Boolean(formData.followupImportant) : false,
+        followupTime: resolved.nextFollowup ? effectiveTime : '',
+        followupLabel: resolved.nextFollowup ? effectiveLabel : '',
+        followupImportant: resolved.nextFollowup ? effectiveImp : false,
       });
       if (openWaAfter && !resolved.markedLostNotPickup) {
         setSavedNoteForWa(resolved.note);
@@ -2511,6 +2551,16 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
                   if (val.toLowerCase().includes('lost') || val.toLowerCase().includes('close')) {
                     updates.statusAtTime = 'Lost';
                     updates.nextFollowup = '';
+                    updates.followupTime = '';
+                    updates.followupImportant = false;
+                  } else {
+                    const parsedSched = parseScheduleFromNoteText(val);
+                    if (parsedSched.matched) {
+                      if (parsedSched.followupDate) updates.nextFollowup = parsedSched.followupDate;
+                      if (parsedSched.followupTime) updates.followupTime = parsedSched.followupTime;
+                      if (parsedSched.followupLabel) updates.followupLabel = parsedSched.followupLabel;
+                      if (parsedSched.followupImportant) updates.followupImportant = true;
+                    }
                   }
                   setFormData({ ...formData, ...updates });
                 }}

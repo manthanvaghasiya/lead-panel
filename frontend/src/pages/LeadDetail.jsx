@@ -5,7 +5,7 @@ import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Brie
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads, prefetchLeadById } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay, countNoPickupLogs, isLostNotPickupLead, resolveNotPickupLostPrompt } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay, countNoPickupLogs, isLostNotPickupLead, resolveNotPickupLostPrompt, parseScheduleFromNoteText } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -1751,6 +1751,16 @@ function LeadDetail() {
                       if (val.toLowerCase().includes('lost') || val.toLowerCase().includes('close')) {
                         setLogStatus('Lost');
                         setNextFollowup('');
+                        setFollowupTime('');
+                        setFollowupImportant(false);
+                        return;
+                      }
+                      const parsedSched = parseScheduleFromNoteText(val);
+                      if (parsedSched.matched) {
+                        if (parsedSched.followupDate) setNextFollowup(parsedSched.followupDate);
+                        if (parsedSched.followupTime) setFollowupTime(parsedSched.followupTime);
+                        if (parsedSched.followupLabel) setFollowupLabel(parsedSched.followupLabel);
+                        if (parsedSched.followupImportant) setFollowupImportant(true);
                       }
                     }}
                   />
@@ -2009,14 +2019,20 @@ function LeadDetail() {
     setSavingLog(true);
     const submittedNote = note.trim();
     try {
+      const parsedSched = editingLogId ? { matched: false } : parseScheduleFromNoteText(submittedNote);
+      const effectiveNextDate = nextFollowup || parsedSched.followupDate || '';
+      const effectiveTime = effectiveNextDate ? (followupTime || parsedSched.followupTime || '') : '';
+      const effectiveLabel = effectiveNextDate ? (followupLabel || parsedSched.followupLabel || '') : '';
+      const effectiveImportant = effectiveNextDate ? Boolean(followupImportant || parsedSched.followupImportant) : false;
+
       const resolved = editingLogId
-        ? { note: submittedNote, status: logStatus, type: logType, nextFollowup, outcome: '' }
+        ? { note: submittedNote, status: logStatus, type: logType, nextFollowup: effectiveNextDate, outcome: '' }
         : resolveNotPickupLostPrompt({
             lead,
             note: submittedNote,
             status: logStatus,
             type: logType,
-            nextFollowup,
+            nextFollowup: effectiveNextDate,
           });
       const payload = {
         note: resolved.note,
@@ -2025,9 +2041,9 @@ function LeadDetail() {
         preferredLanguage: logPreferredLanguage,
         outcome: resolved.outcome || '',
         nextFollowup: resolved.nextFollowup,
-        followupTime: resolved.nextFollowup ? followupTime : '',
-        followupLabel: resolved.nextFollowup ? followupLabel : '',
-        followupImportant: resolved.nextFollowup ? Boolean(followupImportant) : false,
+        followupTime: resolved.nextFollowup ? effectiveTime : '',
+        followupLabel: resolved.nextFollowup ? effectiveLabel : '',
+        followupImportant: resolved.nextFollowup ? effectiveImportant : false,
       };
       if (editingLogId) {
         const { data } = await updateCallLog(id, editingLogId, payload);
@@ -2083,11 +2099,21 @@ function LeadDetail() {
       }
 
       const { data } = await extractLogFromText(magicLogText, imageBase64, mimeType);
+      const localSched = parseScheduleFromNoteText(magicLogText || data.note || '');
       
       if (data.note) setNote(data.note);
       if (['Hot', 'Warm', 'Cold'].includes(data.typeAtTime)) setLogType(data.typeAtTime);
       if (['Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost'].includes(data.statusAtTime)) setLogStatus(data.statusAtTime);
-      if (data.nextFollowup) setNextFollowup(data.nextFollowup);
+
+      const resolvedDate = data.nextFollowup || localSched.followupDate;
+      const resolvedTime = data.followupTime || localSched.followupTime;
+      const resolvedLabel = data.followupLabel || localSched.followupLabel;
+      const resolvedImp = Boolean(data.followupImportant || localSched.followupImportant);
+
+      if (resolvedDate) setNextFollowup(resolvedDate);
+      if (resolvedTime) setFollowupTime(resolvedTime);
+      if (resolvedLabel) setFollowupLabel(resolvedLabel);
+      if (resolvedImp) setFollowupImportant(true);
 
       setMagicLogText('');
       setLogImageFile(null);

@@ -1615,12 +1615,16 @@ router.post('/ai-extract-log', async (req, res) => {
         model: 'gemini-2.5-flash',
         generationConfig: { responseMimeType: 'application/json' },
       });
+      const todayLocal = new Date().toLocaleDateString('en-CA');
       const prompt = `Extract a sales call follow-up log into ONE JSON object with keys:
 {
   "note": "Clear concise summary of what was discussed",
   "typeAtTime": "One of 'Hot', 'Warm', 'Cold', 'Won', 'Lost' (empty string if unclear)",
   "statusAtTime": "One of 'Pending', 'In Process', 'Send Detail', 'Follow-up Letter', 'Contacted', 'Won', 'Lost' (empty string if unclear)",
-  "nextFollowup": "YYYY-MM-DD date if a follow-up date is mentioned (Today is ${new Date().toISOString().split('T')[0]}), else empty string",
+  "nextFollowup": "YYYY-MM-DD date if any date/day like today/tomorrow/Monday is mentioned (Today is ${todayLocal}), else empty string",
+  "followupTime": "24-hour HH:MM time if any time like '7 pm' -> '19:00' or '10:30 am' -> '10:30' is mentioned, else empty string",
+  "followupLabel": "Short label (e.g. '7:00 PM Call', 'Client Meeting', 'Send Quote'), else empty string",
+  "followupImportant": true if a meeting, demo, urgent/emergency call, today's call, or specific scheduled call time (e.g. '7 pm today', '10 am meeting') is mentioned, else false,
   "outcome": "Short call outcome label, else empty string"
 }
 Notes:
@@ -1638,11 +1642,34 @@ ${trimmedText.slice(0, 8000)}
   } catch (err) {
     console.error('[AI-EXTRACT-LOG] Error:', err.message);
     if (trimmedText && !imageBase64) {
+      const todayIso = new Date().toLocaleDateString('en-CA');
+      const tom = new Date();
+      tom.setDate(tom.getDate() + 1);
+      const tomIso = tom.toLocaleDateString('en-CA');
+      const timeMatch = trimmedText.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/i);
+      let followupTime = '';
+      if (timeMatch) {
+        let h = parseInt(timeMatch[1], 10);
+        const m = timeMatch[2] || '00';
+        const mer = timeMatch[3].toLowerCase();
+        if (mer === 'pm' && h < 12) h += 12;
+        if (mer === 'am' && h === 12) h = 0;
+        followupTime = `${String(h).padStart(2, '0')}:${m}`;
+      }
+      const nextFollowup = /\btoday\b|\baaj\b|\baaje\b/i.test(trimmedText)
+        ? todayIso
+        : /\btomorrow\b|\bkal\b|\bkaale\b/i.test(trimmedText)
+        ? tomIso
+        : (followupTime ? todayIso : '');
+      const hasImportant = Boolean(followupTime) || /\b(meeting|meet|demo|urgent|emergency|important|visit|zoom|today)\b/i.test(trimmedText);
       return res.json(sanitizeOutput({
         note: trimmedText.slice(0, 1000),
         typeAtTime: /\bhot\b/i.test(trimmedText) ? 'Hot' : /\bwarm\b/i.test(trimmedText) ? 'Warm' : '',
         statusAtTime: /send detail|brochure|quotation/i.test(trimmedText) ? 'Send Detail' : /lost|not interested/i.test(trimmedText) ? 'Lost' : '',
-        nextFollowup: '',
+        nextFollowup,
+        followupTime,
+        followupLabel: /\bmeeting|meet\b/i.test(trimmedText) ? 'Client Meeting' : (followupTime ? 'Scheduled Call' : ''),
+        followupImportant: hasImportant,
         outcome: '',
         _fallback: true
       }));

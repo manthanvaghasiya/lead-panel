@@ -1262,7 +1262,107 @@ export const getNextMondayDateStr = () => {
   const day = d.getDay();
   const daysUntilMonday = ((8 - day) % 7) || 7;
   d.setDate(d.getDate() + daysUntilMonday);
-  return d.toISOString().split('T')[0];
+  return d.toLocaleDateString('en-CA');
+};
+
+export const parseScheduleFromNoteText = (rawText = '') => {
+  const text = String(rawText || '').trim();
+  if (!text) {
+    return { followupDate: '', followupTime: '', followupLabel: '', followupImportant: false, matched: false };
+  }
+
+  let followupTime = '';
+  // Match "7 pm", "7:30 pm", "7pm", "10:15 am", "7 o'clock", or "19:00"
+  const amPmMatch = text.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b/i);
+  if (amPmMatch) {
+    let h = parseInt(amPmMatch[1], 10);
+    const m = amPmMatch[2] || '00';
+    const mer = amPmMatch[3].replace(/\./g, '').toLowerCase();
+    if (mer === 'pm' && h < 12) h += 12;
+    if (mer === 'am' && h === 12) h = 0;
+    followupTime = `${String(h).padStart(2, '0')}:${m}`;
+  } else {
+    const milMatch = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+    if (milMatch) {
+      followupTime = `${String(parseInt(milMatch[1], 10)).padStart(2, '0')}:${milMatch[2]}`;
+    } else {
+      const contextualHour = text.match(/\b(?:at|@|around|on|by)\s+(1[0-2]|[1-9])\b/i);
+      if (contextualHour) {
+        let h = parseInt(contextualHour[1], 10);
+        if (/evening|night|saanje|pm/i.test(text) || (h >= 1 && h <= 7 && !/morning|saware|am/i.test(text))) {
+          if (h < 12) h += 12;
+        }
+        followupTime = `${String(h).padStart(2, '0')}:00`;
+      }
+    }
+  }
+
+  let followupDate = '';
+  const toLocalYmd = (dateObj) => dateObj.toLocaleDateString('en-CA');
+  const now = new Date();
+
+  if (/\btoday\b|\baaje\b|\baaj\b|\btonight\b|\bthis evening\b/i.test(text)) {
+    followupDate = toLocalYmd(now);
+  } else if (/\btomorrow\b|\bkaale\b|\bkal\b/i.test(text)) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + 1);
+    followupDate = toLocalYmd(d);
+  } else if (/\bday after tomorrow\b|\bparame\b|\bparso\b/i.test(text)) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + 2);
+    followupDate = toLocalYmd(d);
+  } else {
+    const offsetMatch = text.match(/\b(?:in|after|\+)\s*(\d{1,2})\s*days?\b/i);
+    if (offsetMatch) {
+      const d = new Date(now);
+      d.setDate(d.getDate() + parseInt(offsetMatch[1], 10));
+      followupDate = toLocalYmd(d);
+    } else {
+      const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+      const dayMatch = text.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+      if (dayMatch) {
+        const targetDay = weekdays.indexOf(dayMatch[1].toLowerCase());
+        const d = new Date(now);
+        const diff = ((targetDay - d.getDay() + 7) % 7) || 7;
+        d.setDate(d.getDate() + diff);
+        followupDate = toLocalYmd(d);
+      } else {
+        const ymdMatch = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+        if (ymdMatch) {
+          followupDate = ymdMatch[0];
+        }
+      }
+    }
+  }
+
+  // If user typed a specific time like "call at 7 pm" without a date word, default date to Today
+  if (followupTime && !followupDate) {
+    followupDate = toLocalYmd(now);
+  }
+
+  const isMeetingCue = /\b(meeting|meet|demo|visit|zoom|gmeet|office)\b/i.test(text);
+  const isUrgentCue = /\b(urgent|emergency|important|priority|critical|must call)\b/i.test(text);
+  const isScheduledTimeCall = Boolean(followupTime);
+
+  let followupLabel = '';
+  if (isMeetingCue) {
+    followupLabel = isUrgentCue ? 'Urgent Client Meeting' : 'Client Meeting';
+  } else if (isUrgentCue) {
+    followupLabel = followupTime ? `Urgent Call (${formatReminderTimeDisplay(followupTime)})` : 'Urgent Call';
+  } else if (isScheduledTimeCall) {
+    followupLabel = `Scheduled Call (${formatReminderTimeDisplay(followupTime)})`;
+  }
+
+  const followupImportant = Boolean(isMeetingCue || isUrgentCue || isScheduledTimeCall);
+  const matched = Boolean(followupDate || followupTime || followupImportant);
+
+  return {
+    followupDate,
+    followupTime,
+    followupLabel,
+    followupImportant,
+    matched,
+  };
 };
 
 export const isNoWebsiteLead = (lead) => {
