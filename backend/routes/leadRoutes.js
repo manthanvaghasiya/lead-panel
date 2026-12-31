@@ -1011,6 +1011,11 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
 
     const hasLogs = Boolean(lead.callLogs?.length || callDiscussion);
     const effectiveDiscussion = callDiscussion || (lead.callLogs?.length ? lead.callLogs[lead.callLogs.length - 1].note : '') || 'First-time B2B outreach for custom website & automation.';
+    const isCarDealer = /\b(car|cars|auto|motors?|showroom|self[- ]?drive|dealership|used car|pre[- ]?owned|vehicle)\b/i.test(
+      `${lead.businessType || ''} ${lead.name || ''} ${lead.source || ''} ${lead.socials?.summary || ''}`
+    );
+    const carPdfGujUrl = 'https://leads.webiox.tech/proposals/Webiox-Car-Dealer-Proposal-Gujarati.pdf';
+    const carPdfEngUrl = 'https://leads.webiox.tech/proposals/Webiox-Car-Dealer-Proposal-English.pdf';
 
     const result = await callGeminiWithRetry(async genAI => {
       const model = genAI.getGenerativeModel({
@@ -1036,7 +1041,7 @@ ${recentLogs || 'No prior logs (First-time outreach)'}
 
 Latest Call Context:
 Discussion Note: """${effectiveDiscussion.slice(0, 1200)}"""
-${selectedTopics.length ? `Topics to Highlight: ${selectedTopics.join(', ')}\n` : ''}${customLinks.length ? `IMPORTANT CUSTOM REFERENCE LINKS PROVIDED BY USER (MUST BE INCLUDED CLEANLY IN BOTH MESSAGES):\n${customLinks.map(l => `- ${l.url}`).join('\n')}\n` : ''}
+${selectedTopics.length ? `Topics to Highlight: ${selectedTopics.join(', ')}\n` : ''}${customLinks.length ? `IMPORTANT CUSTOM REFERENCE LINKS PROVIDED BY USER (MUST BE INCLUDED CLEANLY IN BOTH MESSAGES):\n${customLinks.map(l => `- ${l.url}`).join('\n')}\n` : ''}${isCarDealer ? `DEDICATED CAR DEALERSHIP PROPOSAL PDF LINKS (MUST INCLUDE THE MATCHING LANGUAGE PDF URL CLEANLY):\n- In messageGujarati include: 📄 શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી): ${carPdfGujUrl}\n- In messageEnglish include: 📄 Complete Dealership Proposal PDF (7 Pages): ${carPdfEngUrl}\n` : ''}
 Matching Webiox Portfolio & Live Links (${portfolioMatch.categoryLabel}):
 ${linksText || `- ${portfolioMatch.agencyUrl}`}
 
@@ -1088,9 +1093,19 @@ Return ONE valid JSON object:
     });
 
     const parsed = parseGeminiJsonResponse(result.response.text());
+    let msgEng = cleanExtractedStr(parsed.messageEnglish, 1400);
+    let msgGuj = cleanExtractedStr(parsed.messageGujarati, 1400);
+    if (isCarDealer) {
+      if (msgEng && !msgEng.includes(carPdfEngUrl)) {
+        msgEng = `${msgEng}\n\n📄 *Complete Dealership Proposal PDF (7 Pages):*\n${carPdfEngUrl}`;
+      }
+      if (msgGuj && !msgGuj.includes(carPdfGujUrl)) {
+        msgGuj = `${msgGuj}\n\n📄 *શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી):*\n${carPdfGujUrl}`;
+      }
+    }
     return res.json(sanitizeOutput({
-      messageEnglish: cleanExtractedStr(parsed.messageEnglish, 1200),
-      messageGujarati: cleanExtractedStr(parsed.messageGujarati, 1200),
+      messageEnglish: msgEng,
+      messageGujarati: msgGuj,
     }));
   } catch (err) {
     console.error('[AI-WHATSAPP-CALL] Error:', err.message);

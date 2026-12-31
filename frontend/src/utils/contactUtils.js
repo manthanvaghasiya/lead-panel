@@ -414,6 +414,103 @@ const formatCleanLinkLines = (portfolioMatch, isGujarati = false, maxLinks = 2, 
   return lines;
 };
 
+export const CAR_DEALER_PROPOSAL_PDFS = {
+  gujarati: {
+    lang: 'gujarati',
+    fileName: 'Webiox-Car-Dealer-Proposal-Gujarati.pdf',
+    localPath: '/proposals/Webiox-Car-Dealer-Proposal-Gujarati.pdf',
+    publicUrl: 'https://leads.webiox.tech/proposals/Webiox-Car-Dealer-Proposal-Gujarati.pdf',
+    label: 'કાર શોરૂમ પ્રપોઝલ PDF (ગુજરાતી • 7 પેજ)',
+  },
+  english: {
+    lang: 'english',
+    fileName: 'Webiox-Car-Dealer-Proposal-English.pdf',
+    localPath: '/proposals/Webiox-Car-Dealer-Proposal-English.pdf',
+    publicUrl: 'https://leads.webiox.tech/proposals/Webiox-Car-Dealer-Proposal-English.pdf',
+    label: 'Car Dealership Proposal PDF (English • 7 Pages)',
+  },
+};
+
+export const isCarDealerLead = (lead) => {
+  if (!lead) return false;
+  const combined = `${lead.businessType || ''} ${lead.name || ''} ${lead.source || ''} ${lead.socials?.summary || ''}`;
+  return /\b(car|cars|auto|motors?|showroom|self[- ]?drive|dealership|used car|pre[- ]?owned|vehicle)\b/i.test(combined);
+};
+
+export const getCarDealerProposalPdf = (lang = 'gujarati') => {
+  const key = String(lang || 'gujarati').toLowerCase() === 'english' ? 'english' : 'gujarati';
+  return CAR_DEALER_PROPOSAL_PDFS[key];
+};
+
+export const appendProposalPdfToMessage = (message = '', lang = 'gujarati') => {
+  const text = String(message || '').trim();
+  if (!text) return '';
+  const pdf = getCarDealerProposalPdf(lang);
+  if (text.includes(pdf.publicUrl) || text.includes(pdf.fileName)) return text;
+
+  const pdfLine = pdf.lang === 'gujarati'
+    ? `📄 *શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી):*\n${pdf.publicUrl}`
+    : `📄 *Complete Dealership Proposal PDF (7 Pages):*\n${pdf.publicUrl}`;
+
+  const sigMatch = text.match(/\n(—\s*(?:Manthan|મંથન)[^\n]*)$/i);
+  if (sigMatch) {
+    const before = text.slice(0, sigMatch.index).trimEnd();
+    return `${before}\n\n${pdfLine}\n${sigMatch[1]}`;
+  }
+  return `${text}\n\n${pdfLine}`;
+};
+
+export const removeProposalPdfFromMessage = (message = '') => {
+  return String(message || '')
+    .replace(/\n*📄\s*\*(?:શોરૂમ પ્રપોઝલ PDF[^*]*|Complete Dealership Proposal PDF[^*]*)\*\s*\nhttps?:\/\/[^\n]+/gi, '')
+    .replace(/\n*https:\/\/leads\.webiox\.tech\/proposals\/Webiox-Car-Dealer-Proposal-(?:Gujarati|English)\.pdf\s*/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+};
+
+export const shareOrDownloadProposalPdf = async (lang = 'gujarati', lead = null, messageText = '') => {
+  const pdf = getCarDealerProposalPdf(lang);
+  try {
+    let response = await fetch(pdf.localPath);
+    if (!response.ok) {
+      response = await fetch(pdf.publicUrl);
+    }
+    if (!response.ok) {
+      throw new Error('Could not load PDF file.');
+    }
+    const blob = await response.blob();
+    const file = new File([blob], pdf.fileName, { type: 'application/pdf' });
+
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [file] })
+    ) {
+      await navigator.share({
+        files: [file],
+        title: lead?.name ? `${lead.name} — Webiox Dealership Proposal` : 'Webiox Car Dealership Proposal',
+        text: messageText || undefined,
+      });
+      return { mode: 'shared', pdf };
+    }
+
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = pdf.fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    return { mode: 'downloaded', pdf };
+  } catch (err) {
+    if (err?.name === 'AbortError') return { mode: 'cancelled', pdf };
+    window.open(pdf.publicUrl, '_blank', 'noopener,noreferrer');
+    return { mode: 'opened', pdf };
+  }
+};
+
 export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLinks = []) => {
   const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
   const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
@@ -482,6 +579,10 @@ export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLin
       ];
     }
 
+    const guProposalLines = isCarDealerLead(lead)
+      ? ['', `📄 *શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી):*`, getCarDealerProposalPdf('gujarati').publicUrl]
+      : [];
+
     const guLines = [
       `જય શ્રી કૃષ્ણ ${greetingName}, હું મંથન — Webiox Digital Solution (સુરત) માંથી.`,
       '',
@@ -493,12 +594,13 @@ export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLin
       '',
       `*અમારા લાઈવ ઉદાહરણો જુઓ:*`,
       ...linkLines,
+      ...guProposalLines,
       '',
       `શું તમે 2 મિનિટ આ ડેમો જોઈ શકો? અનુકૂળ હોય તો કાલે 5 મિનિટ ફોન પર વાત કરીએ.`,
       `— મંથન, Webiox`,
     ];
     const guMsg = guLines.join('\n');
-    return guMsg.length > 980 ? `${guMsg.slice(0, 977)}...` : guMsg;
+    return guMsg.length > 1350 ? `${guMsg.slice(0, 1347)}...` : guMsg;
   }
 
   const proofParts = [];
@@ -558,6 +660,10 @@ export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLin
     ];
   }
 
+  const enProposalLines = isCarDealerLead(lead)
+    ? ['', `📄 *Complete Dealership Proposal PDF (7 Pages):*`, getCarDealerProposalPdf('english').publicUrl]
+    : [];
+
   const lines = [
     `Hi ${greetingName}, Manthan here from Webiox Digital Solution.`,
     '',
@@ -569,13 +675,14 @@ export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLin
     '',
     `*Live Reference Work:*`,
     ...linkLines,
+    ...enProposalLines,
     '',
     `Open to a quick 2-minute look? Happy to connect briefly tomorrow.`,
     `— Manthan, Webiox`,
   ];
 
   const msg = lines.join('\n');
-  return msg.length > 980 ? `${msg.slice(0, 977)}...` : msg;
+  return msg.length > 1350 ? `${msg.slice(0, 1347)}...` : msg;
 };
 
 export const getOffsetDateStr = (daysOffset = 1) => {
@@ -1664,7 +1771,12 @@ export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 
     );
   }
 
+  const isCarDealer = isCarDealerLead(lead);
+
   if (isGujarati) {
+    const guPdfBlock = isCarDealer
+      ? ['', `📄 *શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી):*`, getCarDealerProposalPdf('gujarati').publicUrl]
+      : [];
     return [
       `જય શ્રી કૃષ્ણ ${owner}, હમણાં ફોન પર આપણી સરસ વાત થઈ એ મુજબ Webiox (સુરત) માંથી મંથન.`,
       '',
@@ -1673,11 +1785,16 @@ export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 
       '',
       `*લાઈવ પ્રોજેક્ટ્સ અને રેફરન્સ જુઓ:*`,
       ...linkLines,
+      ...guPdfBlock,
       '',
       `એકવાર શાંતિથી ચેક કરીને જણાવશો — કોઈ ફેરફાર કે વધુ ડિટેલ્સ જોઈએ તો કહેજો.`,
       `— મંથન, Webiox`,
     ].join('\n');
   }
+
+  const enPdfBlock = isCarDealer
+    ? ['', `📄 *Complete Dealership Proposal PDF (7 Pages):*`, getCarDealerProposalPdf('english').publicUrl]
+    : [];
 
   return [
     `Hi ${owner}, great speaking with you just now — Manthan here from Webiox Digital Solution.`,
@@ -1687,6 +1804,7 @@ export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 
     '',
     `*Live Reference Links:*`,
     ...linkLines,
+    ...enPdfBlock,
     '',
     `Please take a look whenever free and let me know if you'd like any adjustments before we finalize!`,
     `— Manthan, Webiox`,

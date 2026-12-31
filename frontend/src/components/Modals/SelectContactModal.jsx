@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Sparkles, Link2, Plus, Trash2 } from 'lucide-react';
+import { X, Sparkles, Link2, Plus, Trash2, FileText, Share2, ExternalLink } from 'lucide-react';
 import { FaPhoneAlt, FaWhatsapp } from 'react-icons/fa';
 import { generateCallFollowupWhatsApp, updateSettings } from '../../api/apiClient';
 import {
@@ -11,6 +11,11 @@ import {
   getWhatsAppOpenMode,
   saveWhatsAppOpenMode,
   detectPreferredLanguageFromLead,
+  isCarDealerLead,
+  getCarDealerProposalPdf,
+  appendProposalPdfToMessage,
+  removeProposalPdfFromMessage,
+  shareOrDownloadProposalPdf,
 } from '../../utils/contactUtils';
 import {
   getMatchingPortfolioLinks,
@@ -58,6 +63,9 @@ export default function SelectContactModal({
   const [linkInput, setLinkInput] = useState('');
   const [customLinks, setCustomLinks] = useState([]);
   const [saveLinkForNiche, setSaveLinkForNiche] = useState(true);
+  const isCarDealer = useMemo(() => isCarDealerLead(lead), [lead]);
+  const [includeCarPdf, setIncludeCarPdf] = useState(() => isCarDealerLead(lead));
+  const [pdfActionStatus, setPdfActionStatus] = useState('');
 
   const userEditedRef = useRef(false);
   const autoAiAttemptedRef = useRef('');
@@ -70,22 +78,34 @@ export default function SelectContactModal({
     setShowCustomLinkBox(!portfolioMatch.hasExactNicheMatch);
     setLinkInput('');
     setCustomLinks([]);
+    setIncludeCarPdf(isCarDealerLead(lead));
+    setPdfActionStatus('');
     setAiReady(false);
     userEditedRef.current = false;
   }, [lead, latestCallNote, portfolioMatch.hasExactNicheMatch]);
 
-  // Build instant base draft from logs (or 1st pitch) + any custom links
+  // Build instant base draft from logs (or 1st pitch) + any custom links + Car Dealer PDF link
   useEffect(() => {
     if (!lead || userEditedRef.current) return;
-    if (hasCallLogs) {
-      setGujText(buildCallBasedWhatsAppMessage(lead, latestCallNote, 'gujarati', [], customLinks));
-      setEngText(buildCallBasedWhatsAppMessage(lead, latestCallNote, 'english', [], customLinks));
+    let nextGu = hasCallLogs
+      ? buildCallBasedWhatsAppMessage(lead, latestCallNote, 'gujarati', [], customLinks)
+      : getLeadWhatsAppMessage(lead, 'gujarati', customLinks);
+    let nextEn = hasCallLogs
+      ? buildCallBasedWhatsAppMessage(lead, latestCallNote, 'english', [], customLinks)
+      : getLeadWhatsAppMessage(lead, 'english', customLinks);
+
+    if (includeCarPdf) {
+      nextGu = appendProposalPdfToMessage(nextGu, 'gujarati');
+      nextEn = appendProposalPdfToMessage(nextEn, 'english');
     } else {
-      setGujText(getLeadWhatsAppMessage(lead, 'gujarati', customLinks));
-      setEngText(getLeadWhatsAppMessage(lead, 'english', customLinks));
+      nextGu = removeProposalPdfFromMessage(nextGu);
+      nextEn = removeProposalPdfFromMessage(nextEn);
     }
+
+    setGujText(nextGu);
+    setEngText(nextEn);
     setAiReady(false);
-  }, [lead, hasCallLogs, latestCallNote, customLinks]);
+  }, [lead, hasCallLogs, latestCallNote, customLinks, includeCarPdf]);
 
   const runAiGeneration = async (linksOverride = customLinks) => {
     const leadId = String(lead?._id || lead?.id || '');
@@ -99,8 +119,20 @@ export default function SelectContactModal({
         linksOverride
       );
       if (!userEditedRef.current) {
-        if (data?.messageGujarati) setGujText(data.messageGujarati);
-        if (data?.messageEnglish) setEngText(data.messageEnglish);
+        if (data?.messageGujarati) {
+          setGujText(
+            includeCarPdf
+              ? appendProposalPdfToMessage(data.messageGujarati, 'gujarati')
+              : removeProposalPdfFromMessage(data.messageGujarati)
+          );
+        }
+        if (data?.messageEnglish) {
+          setEngText(
+            includeCarPdf
+              ? appendProposalPdfToMessage(data.messageEnglish, 'english')
+              : removeProposalPdfFromMessage(data.messageEnglish)
+          );
+        }
         setAiReady(Boolean(data?.messageGujarati || data?.messageEnglish));
       }
     } catch (err) {
@@ -420,6 +452,76 @@ export default function SelectContactModal({
               </div>
             )}
           </div>
+
+          {/* Dedicated Car Dealership 7-Page Proposal PDF (Auto-Matches Gujarati / English Tab) */}
+          {isCarDealer && (() => {
+            const activePdf = getCarDealerProposalPdf(previewLang);
+            const activeMessage = previewLang === 'gujarati' ? gujText : engText;
+            return (
+              <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <FileText size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-emerald-950 truncate">
+                        {activePdf.label}
+                      </p>
+                      <p className="text-[11px] text-emerald-700 truncate">
+                        Auto-selected in {previewLang === 'gujarati' ? 'Gujarati' : 'English'} • Webiox Dealership Deck
+                      </p>
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-900 cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={includeCarPdf}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setIncludeCarPdf(checked);
+                        setGujText((prev) => checked ? appendProposalPdfToMessage(prev, 'gujarati') : removeProposalPdfFromMessage(prev));
+                        setEngText((prev) => checked ? appendProposalPdfToMessage(prev, 'english') : removeProposalPdfFromMessage(prev));
+                      }}
+                      className="rounded accent-emerald-600"
+                    />
+                    <span>Include Link in Message</span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setPdfActionStatus('preparing');
+                      const res = await shareOrDownloadProposalPdf(previewLang, lead, activeMessage);
+                      setPdfActionStatus(res.mode);
+                      setTimeout(() => setPdfActionStatus(''), 4000);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
+                  >
+                    <Share2 size={13} />
+                    <span>
+                      {pdfActionStatus === 'preparing'
+                        ? 'Preparing PDF...'
+                        : pdfActionStatus === 'downloaded'
+                        ? `✓ Downloaded ${previewLang === 'gujarati' ? 'Gujarati' : 'English'} PDF (Drop in WhatsApp)`
+                        : `Share / Download ${previewLang === 'gujarati' ? 'ગુજરાતી' : 'English'} PDF`}
+                    </span>
+                  </button>
+                  <a
+                    href={activePdf.localPath}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold transition-colors"
+                  >
+                    <ExternalLink size={12} />
+                    <span>Preview PDF</span>
+                  </a>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="p-3 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
