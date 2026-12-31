@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getLeads, createLead, updateLead, extractLeadFromText, addCallLog, extractLogFromText, deleteLead, getCachedLeads, prefetchLeadById } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, isNoWebsiteLead, formatReminderTimeDisplay, countNoPickupLogs, isLostNotPickupLead, resolveNotPickupLostPrompt } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -670,6 +670,9 @@ function LeadsList() {
                   const ownerName = getCleanOwnerName(lead.ownerName);
                   const showDept = shouldShowDeptBadge(user?.role, lead.department);
                   const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
+                  const noPickupCount = countNoPickupLogs(lead.callLogs);
+                  const lostNotPickup = isLostNotPickupLead(lead);
+                  const isClosedRow = ['won', 'lost', 'permanently lost'].includes(String(lead.status || '').toLowerCase());
                   return (
                     <tr key={leadId || lead._id} data-lead-id={leadId} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
                       {/* 1. Lead Profile */}
@@ -710,6 +713,34 @@ function LeadsList() {
                                   {lead.department === 'marketing' ? '📢 Marketing' : lead.department === 'google' ? '📍 Google' : '💻 Tech'}
                                 </span>
                               )}
+                              {lostNotPickup ? (
+                                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded border bg-rose-50 text-rose-700 border-rose-200">
+                                  📵 Lost (Not Pickup)
+                                </span>
+                              ) : noPickupCount >= 3 && !isClosedRow ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!window.confirm(`📵 ${lead.name} has ${noPickupCount} "No Response / Not Pickup" attempts.\n\nMark this lead as Lost (Not Pickup)?`)) return;
+                                    addCallLog(leadId, {
+                                      note: `Lost (Not Pickup) — Called ${noPickupCount} times, no response.`,
+                                      typeAtTime: 'Lost',
+                                      statusAtTime: 'Lost',
+                                      nextFollowup: null,
+                                      outcome: 'Lost (Not Pickup)',
+                                    }).then((res) => {
+                                      if (res?.data?._id) {
+                                        setLeads((prev) => (Array.isArray(prev) ? prev : []).map((l) => (getLeadId(l) === leadId ? res.data : l)));
+                                      }
+                                    }).catch(() => handleInlinePatch(leadId, { status: 'Lost', type: 'Lost', followupDate: null }));
+                                  }}
+                                  className="text-[10px] font-bold px-1.5 py-0.2 rounded border bg-amber-50 hover:bg-rose-50 text-amber-800 hover:text-rose-700 border-amber-300 hover:border-rose-300 transition-colors"
+                                  title="3+ no response calls — click to mark Lost (Not Pickup)"
+                                >
+                                  📵 {noPickupCount}x Not Pickup • Mark Lost?
+                                </button>
+                              ) : null}
                             </div>
                             {ownerName && (
                               <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
@@ -1106,6 +1137,9 @@ function LeadsList() {
             const ownerName = getCleanOwnerName(lead.ownerName);
             const showDept = shouldShowDeptBadge(user?.role, lead.department);
             const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
+            const noPickupCount = countNoPickupLogs(lead.callLogs);
+            const lostNotPickup = isLostNotPickupLead(lead);
+            const isClosedRow = ['won', 'lost', 'permanently lost'].includes(String(lead.status || '').toLowerCase());
             return (
               <div key={leadId || lead._id} data-lead-id={leadId} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
                 <div className="flex justify-between items-start gap-2">
@@ -1157,6 +1191,33 @@ function LeadsList() {
                           {lead.leadOrigin}
                         </span>
                       )}
+                      {lostNotPickup ? (
+                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-rose-50 text-rose-700 border-rose-200">
+                          📵 Lost (Not Pickup)
+                        </span>
+                      ) : noPickupCount >= 3 && !isClosedRow ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!window.confirm(`📵 ${lead.name} has ${noPickupCount} "No Response / Not Pickup" attempts.\n\nMark this lead as Lost (Not Pickup)?`)) return;
+                            addCallLog(leadId, {
+                              note: `Lost (Not Pickup) — Called ${noPickupCount} times, no response.`,
+                              typeAtTime: 'Lost',
+                              statusAtTime: 'Lost',
+                              nextFollowup: null,
+                              outcome: 'Lost (Not Pickup)',
+                            }).then((res) => {
+                              if (res?.data?._id) {
+                                setLeads((prev) => (Array.isArray(prev) ? prev : []).map((l) => (getLeadId(l) === leadId ? res.data : l)));
+                              }
+                            }).catch(() => handleInlinePatch(leadId, { status: 'Lost', type: 'Lost', followupDate: null }));
+                          }}
+                          className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-amber-50 hover:bg-rose-50 text-amber-800 hover:text-rose-700 border-amber-300 hover:border-rose-300 transition-colors"
+                        >
+                          📵 {noPickupCount}x Not Pickup • Mark Lost?
+                        </button>
+                      ) : null}
                     </div>
                     <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
                       <span className="font-medium text-slate-700">{lead.mobile}</span>
@@ -2251,23 +2312,61 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
     }
   };
 
+  const existingNoPickupCount = countNoPickupLogs(lead?.callLogs);
+  const isClosedModalLead = ['won', 'lost', 'permanently lost'].includes(String(lead?.status || '').toLowerCase());
+
+  const handleMarkLostNotPickupNow = async () => {
+    if (loading) return;
+    if (
+      !window.confirm(
+        `📵 ${lead.name} has ${existingNoPickupCount} "No Response / Not Pickup" logs.\n\nMark this lead as Lost (Not Pickup)?`
+      )
+    ) {
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data } = await addCallLog(lead._id, {
+        note: `Lost (Not Pickup) — Called ${existingNoPickupCount} times, no response.`,
+        typeAtTime: 'Lost',
+        statusAtTime: 'Lost',
+        nextFollowup: null,
+        outcome: 'Lost (Not Pickup)',
+      });
+      onSuccess(data);
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.message || 'Error marking lead lost');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const saveCallLogAndMaybeWhatsApp = async (openWaAfter = false) => {
     if (!formData.note.trim()) return;
     setLoading(true);
     const submittedNote = formData.note.trim();
     try {
-      const { data } = await addCallLog(lead._id, {
+      const resolved = resolveNotPickupLostPrompt({
+        lead,
         note: submittedNote,
-        typeAtTime: formData.typeAtTime,
-        statusAtTime: formData.statusAtTime,
-        preferredLanguage: formData.preferredLanguage || '',
-        nextFollowup: formData.nextFollowup || null,
-        followupTime: formData.nextFollowup ? (formData.followupTime || '') : '',
-        followupLabel: formData.nextFollowup ? (formData.followupLabel || '') : '',
-        followupImportant: formData.nextFollowup ? Boolean(formData.followupImportant) : false,
+        status: formData.statusAtTime,
+        type: formData.typeAtTime,
+        nextFollowup: formData.nextFollowup,
       });
-      if (openWaAfter) {
-        setSavedNoteForWa(submittedNote);
+      const { data } = await addCallLog(lead._id, {
+        note: resolved.note,
+        typeAtTime: resolved.type,
+        statusAtTime: resolved.status,
+        preferredLanguage: formData.preferredLanguage || '',
+        outcome: resolved.outcome || '',
+        nextFollowup: resolved.nextFollowup || null,
+        followupTime: resolved.nextFollowup ? (formData.followupTime || '') : '',
+        followupLabel: resolved.nextFollowup ? (formData.followupLabel || '') : '',
+        followupImportant: resolved.nextFollowup ? Boolean(formData.followupImportant) : false,
+      });
+      if (openWaAfter && !resolved.markedLostNotPickup) {
+        setSavedNoteForWa(resolved.note);
         setSavedLeadForWa(data);
       } else {
         onSuccess(data);
@@ -2363,6 +2462,27 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
           </div>
 
           <form id="callLogForm" onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {existingNoPickupCount >= 2 && !isClosedModalLead && (
+              <div className={`rounded-lg px-3 py-2 border flex items-center justify-between gap-2 text-xs ${
+                existingNoPickupCount >= 3
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}>
+                <span className="font-semibold">
+                  📵 {existingNoPickupCount} unanswered attempt{existingNoPickupCount > 1 ? 's' : ''} logged
+                  {existingNoPickupCount >= 3 ? ' — mark Lost (Not Pickup)?' : ' (next = 3rd attempt)'}
+                </span>
+                {existingNoPickupCount >= 3 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkLostNotPickupNow}
+                    className="shrink-0 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors"
+                  >
+                    Mark Lost
+                  </button>
+                )}
+              </div>
+            )}
             <CallOutcomeQuickBar
               selectedDate={formData.nextFollowup}
               onSelectDate={(dateStr) => setFormData((prev) => ({ ...prev, nextFollowup: dateStr }))}

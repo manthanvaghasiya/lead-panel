@@ -587,6 +587,13 @@ export const CALL_OUTCOME_PRESETS = [
     days: 2,
   },
   {
+    label: 'Lost (Not Pickup)',
+    note: 'Lost (Not Pickup) — 3+ unanswered call attempts.',
+    status: 'Lost',
+    type: 'Lost',
+    days: null,
+  },
+  {
     label: 'Not Interested',
     note: 'Not looking for a website/CRM right now.',
     status: 'Lost',
@@ -594,6 +601,99 @@ export const CALL_OUTCOME_PRESETS = [
     days: null,
   },
 ];
+
+export const isNoPickupNote = (text = '') =>
+  /no\s*response|didn'?t\s*pick|did\s*not\s*pick|not\s*pick(?:ed)?\s*up|not\s*pickup|no\s*answer|unanswered|not\s*reachable|switched\s*off|call\s*not\s*received|ringing\s*only/i.test(
+    String(text || '')
+  );
+
+export const countNoPickupLogs = (callLogs = []) => {
+  if (!Array.isArray(callLogs)) return 0;
+  return callLogs.reduce((acc, log) => {
+    const combined = `${log?.note || ''} ${log?.outcome || ''}`;
+    return acc + (isNoPickupNote(combined) ? 1 : 0);
+  }, 0);
+};
+
+export const isLostNotPickupLead = (lead) => {
+  if (!lead) return false;
+  const s = String(lead.status || '').toLowerCase();
+  const t = String(lead.type || '').toLowerCase();
+  if (s !== 'lost' && s !== 'permanently lost' && t !== 'lost') return false;
+  if (countNoPickupLogs(lead.callLogs) >= 3) return true;
+  const logs = Array.isArray(lead.callLogs) ? lead.callLogs : [];
+  return logs.some((l) => /lost\s*\(not\s*pickup\)|not\s*pickup/i.test(`${l?.note || ''} ${l?.outcome || ''}`));
+};
+
+export const resolveNotPickupLostPrompt = ({
+  lead,
+  note = '',
+  status = 'Pending',
+  type = 'Cold',
+  nextFollowup = '',
+  outcome = '',
+}) => {
+  const cleanNote = String(note || '').trim();
+  const statusLower = String(status || '').toLowerCase();
+  const typeLower = String(type || '').toLowerCase();
+  const alreadyClosed =
+    statusLower === 'lost' ||
+    statusLower === 'permanently lost' ||
+    statusLower === 'won' ||
+    typeLower === 'lost' ||
+    typeLower === 'won';
+
+  if (alreadyClosed || !isNoPickupNote(cleanNote)) {
+    return {
+      note: cleanNote,
+      status,
+      type,
+      nextFollowup,
+      outcome,
+      markedLostNotPickup: false,
+    };
+  }
+
+  const nextNoPickupCount = countNoPickupLogs(lead?.callLogs) + 1;
+  if (nextNoPickupCount < 3 || typeof window === 'undefined') {
+    return {
+      note: cleanNote,
+      status,
+      type,
+      nextFollowup,
+      outcome,
+      markedLostNotPickup: false,
+    };
+  }
+
+  const confirmed = window.confirm(
+    `📵 ${lead?.name || 'This lead'} now has ${nextNoPickupCount} "No Response / Not Pickup" attempts.\n\nMark this lead as Lost (Not Pickup)?\n\n• Click OK → Mark Lost (Not Pickup)\n• Click Cancel → Keep active & schedule retry`
+  );
+
+  if (!confirmed) {
+    return {
+      note: cleanNote,
+      status,
+      type,
+      nextFollowup,
+      outcome,
+      markedLostNotPickup: false,
+    };
+  }
+
+  const finalNote = /not\s*pickup/i.test(cleanNote)
+    ? cleanNote
+    : `Lost (Not Pickup) — Called ${nextNoPickupCount} times, no response.`;
+
+  return {
+    note: finalNote,
+    status: 'Lost',
+    type: 'Lost',
+    nextFollowup: '',
+    outcome: 'Lost (Not Pickup)',
+    markedLostNotPickup: true,
+  };
+};
 
 export const shouldShowDeptBadge = (userRole, leadDepartment) => {
   if (!leadDepartment) return false;

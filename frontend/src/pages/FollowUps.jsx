@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, AlertCircle, Clock, ChevronRight, CheckCircle, Search, FileText, MessageSquarePlus, MoreHorizontal, Eye, Trash2, Edit, User, BellRing, ScrollText } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt } from 'react-icons/fa';
-import { getLeads, deleteLead, updateLead, getCachedLeads } from '../api/apiClient';
+import { getLeads, deleteLead, updateLead, getCachedLeads, addCallLog } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId, getLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getCleanOwnerName, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getCleanOwnerName, formatReminderTimeDisplay, countNoPickupLogs, isLostNotPickupLead } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import UpdateLeadModal from '../components/Modals/UpdateLeadModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
@@ -154,15 +154,47 @@ function FollowUps() {
               {filteredLeads.map((lead) => {
                 const leadId = getLeadId(lead);
                 const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
+                const noPickupCount = countNoPickupLogs(lead.callLogs);
+                const lostNotPickup = isLostNotPickupLead(lead);
+                const isClosedRow = ['won', 'lost', 'permanently lost'].includes(String(lead.status || '').toLowerCase());
                 return (
                   <tr key={leadId || lead._id} data-lead-id={leadId} className={`transition-all duration-200 group ${isLastActive ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300' : 'hover:bg-slate-50/80'}`}>
                     {/* 1. Lead Profile */}
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="flex flex-col min-w-0">
-                          <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="font-semibold text-slate-900 hover:text-cyan-600 hover:underline truncate">
-                            {lead.name}
-                          </Link>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="font-semibold text-slate-900 hover:text-cyan-600 hover:underline truncate">
+                              {lead.name}
+                            </Link>
+                            {lostNotPickup ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded border bg-rose-50 text-rose-700 border-rose-200">
+                                📵 Lost (Not Pickup)
+                              </span>
+                            ) : noPickupCount >= 3 && !isClosedRow ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!window.confirm(`📵 ${lead.name} has ${noPickupCount} "No Response / Not Pickup" attempts.\n\nMark this lead as Lost (Not Pickup)?`)) return;
+                                  addCallLog(leadId, {
+                                    note: `Lost (Not Pickup) — Called ${noPickupCount} times, no response.`,
+                                    typeAtTime: 'Lost',
+                                    statusAtTime: 'Lost',
+                                    nextFollowup: null,
+                                    outcome: 'Lost (Not Pickup)',
+                                  }).then((res) => {
+                                    if (res?.data?._id) {
+                                      setLeads((prev) => (Array.isArray(prev) ? prev : []).map((l) => (getLeadId(l) === leadId ? res.data : l)));
+                                    }
+                                  }).catch(() => handleInlinePatch(lead, { status: 'Lost', type: 'Lost', followupDate: null }));
+                                }}
+                                className="text-[10px] font-bold px-1.5 py-0.2 rounded border bg-amber-50 hover:bg-rose-50 text-amber-800 hover:text-rose-700 border-amber-300 hover:border-rose-300 transition-colors"
+                              >
+                                📵 {noPickupCount}x Not Pickup • Mark Lost?
+                              </button>
+                            ) : null}
+                          </div>
                           {getCleanOwnerName(lead.ownerName) && (
                             <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
                               <User size={11} className="text-slate-400 shrink-0" />
@@ -348,13 +380,45 @@ function FollowUps() {
         {filteredLeads.map((lead) => {
           const leadId = getLeadId(lead);
           const isLastActive = Boolean(lastActiveId && String(leadId) === String(lastActiveId));
+          const noPickupCount = countNoPickupLogs(lead.callLogs);
+          const lostNotPickup = isLostNotPickupLead(lead);
+          const isClosedRow = ['won', 'lost', 'permanently lost'].includes(String(lead.status || '').toLowerCase());
           return (
             <div key={leadId || lead._id} data-lead-id={leadId} className={`p-4 border rounded-xl shadow-sm flex flex-col gap-3 transition-colors ${isLastActive ? 'bg-indigo-50/60 border-indigo-300 ring-2 ring-indigo-400/50' : 'bg-white border-slate-100'}`}>
               <div className="flex justify-between items-start gap-2">
                 <div className="flex flex-col min-w-0">
-                  <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="font-bold text-slate-900 hover:text-cyan-600 truncate">
-                    {lead.name}
-                  </Link>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Link to={`/leads/${leadId}`} onClick={() => markFollowupInteracted(leadId)} className="font-bold text-slate-900 hover:text-cyan-600 truncate">
+                      {lead.name}
+                    </Link>
+                    {lostNotPickup ? (
+                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-rose-50 text-rose-700 border-rose-200">
+                        📵 Lost (Not Pickup)
+                      </span>
+                    ) : noPickupCount >= 3 && !isClosedRow ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!window.confirm(`📵 ${lead.name} has ${noPickupCount} "No Response / Not Pickup" attempts.\n\nMark this lead as Lost (Not Pickup)?`)) return;
+                          addCallLog(leadId, {
+                            note: `Lost (Not Pickup) — Called ${noPickupCount} times, no response.`,
+                            typeAtTime: 'Lost',
+                            statusAtTime: 'Lost',
+                            nextFollowup: null,
+                            outcome: 'Lost (Not Pickup)',
+                          }).then((res) => {
+                            if (res?.data?._id) {
+                              setLeads((prev) => (Array.isArray(prev) ? prev : []).map((l) => (getLeadId(l) === leadId ? res.data : l)));
+                            }
+                          }).catch(() => handleInlinePatch(lead, { status: 'Lost', type: 'Lost', followupDate: null }));
+                        }}
+                        className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-amber-50 hover:bg-rose-50 text-amber-800 hover:text-rose-700 border-amber-300 hover:border-rose-300 transition-colors"
+                      >
+                        📵 {noPickupCount}x Not Pickup • Mark Lost?
+                      </button>
+                    ) : null}
+                  </div>
                   {getCleanOwnerName(lead.ownerName) && (
                     <span className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1 mt-0.5">
                       <User size={11} className="text-slate-400 shrink-0" />

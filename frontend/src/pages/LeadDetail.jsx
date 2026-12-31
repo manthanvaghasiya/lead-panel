@@ -5,7 +5,7 @@ import { ArrowLeft, Phone, PhoneCall, PhoneMissed, Calendar, Clock, MapPin, Brie
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin, FaWhatsapp } from 'react-icons/fa';
 import { getLead, addCallLog, updateCallLog, deleteCallLog, updateLead, getLeadAiInsight, generateLeadAiReply, generateLeadCallingKit, extractLeadFromText, extractLogFromText, autoCleanLead, extractSocialProfiles, deleteLead, getCachedLeadById, getCachedLeads, prefetchLeadById } from '../api/apiClient';
 import { useScrollRestore, saveScrollNow, setLastActiveLeadId } from '../hooks/useScrollRestore';
-import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay } from '../utils/contactUtils';
+import { extractMobileNumbers, getLeadWhatsAppMessage, openWhatsAppChat, dialPhoneNumber, getOffsetDateStr, shouldShowDeptBadge, getCleanOwnerName, buildDefaultCallingKit, formatWhatsAppPointWise, formatCallScriptSections, formatCallScriptPointWiseText, buildGentleNudgeWhatsAppMessage, buildPostCallSummaryWhatsAppMessage, buildMiniProposalWhatsAppMessage, formatReminderTimeDisplay, countNoPickupLogs, isLostNotPickupLead, resolveNotPickupLostPrompt } from '../utils/contactUtils';
 import SelectContactModal from '../components/Modals/SelectContactModal';
 import CallScriptModal from '../components/Modals/CallScriptModal';
 import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
@@ -183,6 +183,39 @@ function LeadDetail() {
   };
 
   const callCount = Array.isArray(lead?.callLogs) ? lead.callLogs.length : 0;
+  const noPickupCount = useMemo(() => countNoPickupLogs(lead?.callLogs), [lead?.callLogs]);
+  const lostByNotPickup = useMemo(() => isLostNotPickupLead(lead), [lead]);
+  const isClosedLead = ['won', 'lost', 'permanently lost'].includes(String(lead?.status || '').toLowerCase());
+
+  const handleMarkLostNotPickupDirect = async () => {
+    if (!lead || savingLog) return;
+    if (
+      !window.confirm(
+        `📵 ${lead.name} has ${noPickupCount} "No Response / Not Pickup" logs.\n\nMark this lead as Lost (Not Pickup)?`
+      )
+    ) {
+      return;
+    }
+    setSavingLog(true);
+    try {
+      const { data } = await addCallLog(id, {
+        note: `Lost (Not Pickup) — Called ${noPickupCount} times, no response.`,
+        typeAtTime: 'Lost',
+        statusAtTime: 'Lost',
+        nextFollowup: null,
+        outcome: 'Lost (Not Pickup)',
+      });
+      setLead(data);
+      setLogType('Lost');
+      setLogStatus('Lost');
+      setNextFollowup('');
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.message || 'Failed to mark lead as Lost (Not Pickup).');
+    } finally {
+      setSavingLog(false);
+    }
+  };
   const savedScriptLogCount = Number(lead?.socials?.callScriptLogCount || 0);
   const hasFreshSavedScript = callCount <= savedScriptLogCount;
   const defaultCallingKit = useMemo(() => buildDefaultCallingKit(lead), [lead]);
@@ -580,6 +613,20 @@ function LeadDetail() {
                     {lead.department === 'marketing' ? '📢 Marketing Dept' : lead.department === 'google' ? '📍 Google Dept' : '💻 Tech Dept'}
                   </span>
                 )}
+                {lostByNotPickup ? (
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200">
+                    📵 Lost (Not Pickup)
+                  </span>
+                ) : noPickupCount >= 3 && !isClosedLead ? (
+                  <button
+                    type="button"
+                    onClick={handleMarkLostNotPickupDirect}
+                    className="text-xs font-bold px-2.5 py-0.5 rounded-md border bg-amber-50 hover:bg-rose-50 text-amber-800 hover:text-rose-700 border-amber-300 hover:border-rose-300 transition-colors"
+                    title="3+ unanswered call logs — click to mark Lost (Not Pickup)"
+                  >
+                    📵 {noPickupCount}x Not Pickup • Mark Lost?
+                  </button>
+                ) : null}
               </div>
               <div className="flex items-center gap-2 md:gap-3 mt-1 text-xs md:text-sm font-medium text-slate-500 flex-wrap">
                 {getCleanOwnerName(lead.ownerName) && (
@@ -1660,6 +1707,27 @@ function LeadDetail() {
               </div>
 
               <form onSubmit={(e) => handleCallLogSubmit(e, false)} className="flex flex-col gap-4">
+                {!editingLogId && noPickupCount >= 2 && !isClosedLead && (
+                  <div className={`rounded-lg px-3 py-2 border flex items-center justify-between gap-2 text-xs ${
+                    noPickupCount >= 3
+                      ? 'bg-rose-50 border-rose-200 text-rose-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}>
+                    <span className="font-semibold">
+                      📵 {noPickupCount} unanswered attempt{noPickupCount > 1 ? 's' : ''} logged
+                      {noPickupCount >= 3 ? ' — mark Lost (Not Pickup)?' : ' (next unanswered = 3rd attempt)'}
+                    </span>
+                    {noPickupCount >= 3 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkLostNotPickupDirect}
+                        className="shrink-0 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors"
+                      >
+                        Mark Lost (Not Pickup)
+                      </button>
+                    )}
+                  </div>
+                )}
                 <CallOutcomeQuickBar
                   selectedDate={nextFollowup}
                   onSelectDate={setNextFollowup}
@@ -1909,14 +1977,22 @@ function LeadDetail() {
       const nextId = String(nextLeadCandidate._id || nextLeadCandidate.id);
       const retryDate = getOffsetDateStr(1);
       const keepStatus = lead.status && lead.status !== 'New' ? lead.status : 'Pending';
-      await addCallLog(id, {
+      const resolved = resolveNotPickupLostPrompt({
+        lead,
         note: "Called — Didn't pick up, scheduled retry tomorrow.",
-        typeAtTime: lead.type || 'Cold',
-        statusAtTime: keepStatus,
+        status: keepStatus,
+        type: lead.type || 'Cold',
         nextFollowup: retryDate,
-        followupTime: followupTime || '10:00',
-        followupLabel: followupLabel || 'Retry Call',
-        followupImportant: Boolean(followupImportant),
+      });
+      await addCallLog(id, {
+        note: resolved.note,
+        typeAtTime: resolved.type,
+        statusAtTime: resolved.status,
+        outcome: resolved.outcome || '',
+        nextFollowup: resolved.nextFollowup || null,
+        followupTime: resolved.nextFollowup ? (followupTime || '10:00') : '',
+        followupLabel: resolved.nextFollowup ? (followupLabel || 'Retry Call') : '',
+        followupImportant: resolved.nextFollowup ? Boolean(followupImportant) : false,
       });
       navigate(`/leads/${nextId}`);
     } catch (err) {
@@ -1933,15 +2009,25 @@ function LeadDetail() {
     setSavingLog(true);
     const submittedNote = note.trim();
     try {
+      const resolved = editingLogId
+        ? { note: submittedNote, status: logStatus, type: logType, nextFollowup, outcome: '' }
+        : resolveNotPickupLostPrompt({
+            lead,
+            note: submittedNote,
+            status: logStatus,
+            type: logType,
+            nextFollowup,
+          });
       const payload = {
-        note: submittedNote,
-        typeAtTime: logType,
-        statusAtTime: logStatus,
+        note: resolved.note,
+        typeAtTime: resolved.type,
+        statusAtTime: resolved.status,
         preferredLanguage: logPreferredLanguage,
-        nextFollowup,
-        followupTime: nextFollowup ? followupTime : '',
-        followupLabel: nextFollowup ? followupLabel : '',
-        followupImportant: nextFollowup ? Boolean(followupImportant) : false,
+        outcome: resolved.outcome || '',
+        nextFollowup: resolved.nextFollowup,
+        followupTime: resolved.nextFollowup ? followupTime : '',
+        followupLabel: resolved.nextFollowup ? followupLabel : '',
+        followupImportant: resolved.nextFollowup ? Boolean(followupImportant) : false,
       };
       if (editingLogId) {
         const { data } = await updateCallLog(id, editingLogId, payload);
