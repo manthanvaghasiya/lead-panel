@@ -97,6 +97,7 @@ export function getMatchingPortfolioLinks(businessType = '', source = '', summar
     }
   }
 
+  const hasExactNicheMatch = Boolean(matchedCategory && Array.isArray(matchedCategory.links) && matchedCategory.links.length > 0);
   if (!matchedCategory) {
     matchedCategory = (lib.categories || []).find((c) => c.key === 'services') || (lib.categories || [])[0];
   }
@@ -106,5 +107,50 @@ export function getMatchingPortfolioLinks(businessType = '', source = '', summar
     portfolioUrl: lib.portfolioUrl || DEFAULT_PORTFOLIO_LIBRARY.portfolioUrl,
     categoryLabel: matchedCategory?.label || 'Web & CRM',
     links: Array.isArray(matchedCategory?.links) ? matchedCategory.links : [],
+    hasExactNicheMatch,
   };
+}
+
+export function mergeNicheLinksIntoLibrary(nicheName = '', rawUrls = []) {
+  const cleanNiche = String(nicheName || '').trim();
+  if (!cleanNiche) return null;
+  const urls = (Array.isArray(rawUrls) ? rawUrls : [rawUrls])
+    .map((u) => {
+      const s = String(u || '').trim();
+      if (!s) return '';
+      return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+    })
+    .filter(Boolean);
+  if (urls.length === 0) return null;
+
+  const lib = getCachedPortfolioLibrary();
+  const categories = Array.isArray(lib.categories) ? lib.categories.map((c) => ({ ...c, keywords: [...(c.keywords || [])], links: [...(c.links || [])] })) : [];
+  const lowerNiche = cleanNiche.toLowerCase();
+  const keySlug = lowerNiche.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'custom';
+  const tokens = lowerNiche.split(/[\s,/&|]+/).map((t) => t.trim()).filter((t) => t.length >= 3);
+  const keywords = [...new Set([lowerNiche, ...tokens])].slice(0, 12);
+
+  let targetCat = categories.find((c) => c.key === keySlug || (c.keywords || []).some((k) => String(k).toLowerCase() === lowerNiche));
+  if (!targetCat) {
+    targetCat = {
+      key: keySlug,
+      label: cleanNiche,
+      keywords,
+      links: [],
+    };
+    categories.unshift(targetCat);
+  } else {
+    targetCat.keywords = [...new Set([...(targetCat.keywords || []), ...keywords])].slice(0, 25);
+  }
+
+  urls.forEach((url) => {
+    if (!targetCat.links.some((l) => String(l.url || '').toLowerCase() === url.toLowerCase())) {
+      let hostTitle = url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+      targetCat.links.unshift({ title: `${cleanNiche} Reference (${hostTitle})`, url, isOwn: false });
+    }
+  });
+
+  const nextLib = { ...lib, categories };
+  setCachedPortfolioLibrary(nextLib);
+  return nextLib;
 }

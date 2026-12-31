@@ -39,7 +39,7 @@ export const extractMobileNumbers = (mobileStr) => {
 
 const WHATSAPP_MODE_KEY = 'webiox_whatsapp_open_mode_v1';
 const WHATSAPP_WEB_TARGET = 'webiox_whatsapp_web';
-const CALL_TARGET_DEVICE_KEY = 'webiox_call_target_device_v1';
+const CALL_TARGET_DEVICE_KEY = 'webiox_call_target_device_v2';
 const THIS_DEVICE_ROLE_KEY = 'webiox_this_device_role_v1';
 
 export function isLikelyMobileDevice() {
@@ -295,10 +295,15 @@ export const formatWhatsAppPointWise = (rawMessage) => {
 
 export const containsGujaratiScript = (text = '') => /[\u0A80-\u0AFF]/.test(String(text || ''));
 
-export const getLeadWhatsAppMessage = (lead, lang = 'english') => {
+export const getLeadWhatsAppMessage = (lead, lang = 'english', customLinks = []) => {
   const targetLang = String(lang || 'english').toLowerCase() === 'gujarati' ? 'gujarati' : 'english';
   const savedEn = typeof lead?.socials?.whatsappMessage === 'string' ? lead.socials.whatsappMessage.trim() : '';
   const savedGu = typeof lead?.socials?.whatsappMessageGujarati === 'string' ? lead.socials.whatsappMessageGujarati.trim() : '';
+  const hasCustomLinks = Array.isArray(customLinks) && customLinks.length > 0;
+
+  if (hasCustomLinks) {
+    return buildPersonalizedWhatsAppPitch(lead, targetLang, customLinks);
+  }
 
   if (targetLang === 'gujarati') {
     if (savedGu) return formatWhatsAppPointWise(savedGu);
@@ -370,8 +375,30 @@ const cleanOwnerGreeting = (lead, isGujarati = false) => {
   return isGujarati ? `${name} ટીમ` : `${name} team`;
 };
 
-const formatCleanLinkLines = (portfolioMatch, isGujarati = false, maxLinks = 2) => {
-  const sampleLinks = (portfolioMatch?.links || []).slice(0, maxLinks);
+const normalizeCustomLinkItems = (customLinks = [], fallbackTitle = 'Reference Example') => {
+  if (!Array.isArray(customLinks)) return [];
+  return customLinks
+    .map((item) => {
+      const rawUrl = typeof item === 'string' ? item : item?.url;
+      const clean = String(rawUrl || '').trim();
+      if (!clean) return null;
+      const url = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+      const host = url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+      return {
+        title: typeof item === 'object' && item?.title ? item.title : `${fallbackTitle} (${host})`,
+        url,
+        isOwn: Boolean(typeof item === 'object' && item?.isOwn),
+      };
+    })
+    .filter(Boolean);
+};
+
+const formatCleanLinkLines = (portfolioMatch, isGujarati = false, maxLinks = 2, customLinks = [], nicheLabel = '') => {
+  const customItems = normalizeCustomLinkItems(customLinks, nicheLabel || 'Reference');
+  const pool = customItems.length > 0
+    ? [...customItems, ...(portfolioMatch?.links || []).filter((l) => !customItems.some((c) => c.url.toLowerCase() === String(l.url || '').toLowerCase()))]
+    : (portfolioMatch?.links || []);
+  const sampleLinks = pool.slice(0, Math.max(maxLinks, customItems.length));
   const lines = sampleLinks.map((l) =>
     isGujarati
       ? `${l.isOwn ? '🔗 લાઈવ પ્રોજેક્ટ' : '🎨 ડિઝાઇન સેમ્પલ'} (${l.title}): ${l.url}`
@@ -387,7 +414,7 @@ const formatCleanLinkLines = (portfolioMatch, isGujarati = false, maxLinks = 2) 
   return lines;
 };
 
-export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english') => {
+export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLinks = []) => {
   const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
   const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
   const greetingName = cleanOwnerGreeting(lead, isGujarati);
@@ -407,7 +434,7 @@ export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english') => {
   const hasNoStandaloneSite = !website || /^none\b/i.test(wLower) || wLower === 'no website' || wLower === 'instagram only' || wLower === 'wa group only' || wLower === 'yt only' || /carshops\.app|grexa\.site|sites\.google\.com|linktr\.ee/i.test(wLower);
 
   const portfolioMatch = getMatchingPortfolioLinks(businessType, source, summary);
-  const linkLines = formatCleanLinkLines(portfolioMatch, isGujarati, 2);
+  const linkLines = formatCleanLinkLines(portfolioMatch, isGujarati, 2, customLinks, businessType || name);
 
   if (isGujarati) {
     const guProof = [];
@@ -1430,7 +1457,7 @@ const isGenericInternalLog = (text = '') => {
   return /^(called\s*[—-]?\s*no response|didn'?t pick|busy right now|not interested|sent webiox demo|contacted on whatsapp|we talk with sir|send detail|follow-?up)/i.test(lower);
 };
 
-export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 'english', selectedTopics = []) => {
+export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 'english', selectedTopics = [], customLinks = []) => {
   const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
   const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
   const owner = cleanOwnerGreeting(lead, isGujarati);
@@ -1466,7 +1493,7 @@ export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 
     lead?.source,
     `${lead?.socials?.summary || ''} ${discussion}`
   );
-  const linkLines = formatCleanLinkLines(portfolioMatch, isGujarati, 2);
+  const linkLines = formatCleanLinkLines(portfolioMatch, isGujarati, 2, customLinks, lead?.businessType || name);
 
   const nextSchedule = lead?.followupDate
     ? `${new Date(lead.followupDate).toLocaleDateString()}${lead.followupTime ? ` (${formatReminderTimeDisplay(lead.followupTime)})` : ''}`

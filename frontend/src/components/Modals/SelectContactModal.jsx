@@ -1,49 +1,33 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Send, Sparkles, PhoneCall } from 'lucide-react';
+import { X, Sparkles, Link2, Plus, Trash2 } from 'lucide-react';
 import { FaPhoneAlt, FaWhatsapp } from 'react-icons/fa';
-import { generateCallFollowupWhatsApp } from '../../api/apiClient';
+import { generateCallFollowupWhatsApp, updateSettings } from '../../api/apiClient';
 import {
   extractMobileNumbers,
   getLeadWhatsAppMessage,
   buildCallBasedWhatsAppMessage,
-  buildGentleNudgeWhatsAppMessage,
-  buildPostCallSummaryWhatsAppMessage,
-  buildMiniProposalWhatsAppMessage,
   openWhatsAppChat,
   dialPhoneNumber,
   getWhatsAppOpenMode,
   saveWhatsAppOpenMode,
   detectPreferredLanguageFromLead,
-  CALL_FOLLOWUP_TOPICS,
 } from '../../utils/contactUtils';
-
-function buildMessageForTypeAndLang(lead, messageType, lang, callDiscussion = '', selectedTopics = []) {
-  if (messageType === 'call_based') {
-    return buildCallBasedWhatsAppMessage(lead, callDiscussion, lang, selectedTopics);
-  }
-  if (messageType === 'nudge') return buildGentleNudgeWhatsAppMessage(lead, lang);
-  if (messageType === 'recap') return buildPostCallSummaryWhatsAppMessage(lead, lang);
-  if (messageType === 'proposal') return buildMiniProposalWhatsAppMessage(lead, lang);
-  return getLeadWhatsAppMessage(lead, lang);
-}
+import {
+  getMatchingPortfolioLinks,
+  mergeNicheLinksIntoLibrary,
+} from '../../utils/portfolioLibrary';
 
 export default function SelectContactModal({
   lead,
   actionType,
-  messageType = 'auto',
   initialCallNote = '',
   onClose,
   onWhatsAppOpened,
 }) {
   const numbers = extractMobileNumbers(lead?.mobile);
-  const isSecondTimeOrAfterCall = Boolean(
-    lead?.whatsappSent || (Array.isArray(lead?.callLogs) && lead.callLogs.length > 0) || initialCallNote
+  const hasCallLogs = Boolean(
+    initialCallNote || (Array.isArray(lead?.callLogs) && lead.callLogs.length > 0)
   );
-
-  const resolvedDefaultMode = useMemo(() => {
-    if (messageType && messageType !== 'auto') return messageType;
-    return isSecondTimeOrAfterCall ? 'call_based' : 'pitch';
-  }, [messageType, isSecondTimeOrAfterCall]);
 
   const latestCallNote = useMemo(() => {
     if (initialCallNote) return initialCallNote;
@@ -56,16 +40,25 @@ export default function SelectContactModal({
     [lead, latestCallNote]
   );
 
+  const portfolioMatch = useMemo(
+    () => getMatchingPortfolioLinks(lead?.businessType, lead?.source, lead?.socials?.summary),
+    [lead?.businessType, lead?.source, lead?.socials?.summary]
+  );
+
   const [selectedNumber, setSelectedNumber] = useState(() => numbers[0] || '');
-  const [activeMode, setActiveMode] = useState(resolvedDefaultMode);
-  const [callDiscussion, setCallDiscussion] = useState(latestCallNote);
-  const [selectedTopics, setSelectedTopics] = useState(['features', 'demos']);
   const [previewLang, setPreviewLang] = useState(detectedLang);
   const [gujText, setGujText] = useState('');
   const [engText, setEngText] = useState('');
   const [generatingAi, setGeneratingAi] = useState(false);
-  const [aiPolished, setAiPolished] = useState(false);
+  const [aiReady, setAiReady] = useState(false);
   const [waMode, setWaMode] = useState(() => getWhatsAppOpenMode());
+
+  // Custom Niche Reference Link state (auto-shown when lead niche has no saved demo yet)
+  const [showCustomLinkBox, setShowCustomLinkBox] = useState(!portfolioMatch.hasExactNicheMatch);
+  const [linkInput, setLinkInput] = useState('');
+  const [customLinks, setCustomLinks] = useState([]);
+  const [saveLinkForNiche, setSaveLinkForNiche] = useState(true);
+
   const userEditedRef = useRef(false);
   const autoAiAttemptedRef = useRef('');
 
@@ -73,62 +66,94 @@ export default function SelectContactModal({
     if (!lead) return;
     const nums = extractMobileNumbers(lead.mobile);
     setSelectedNumber(nums[0] || '');
-    setActiveMode(resolvedDefaultMode);
-    setCallDiscussion(latestCallNote);
     setPreviewLang(detectPreferredLanguageFromLead(lead, latestCallNote) || 'gujarati');
-    setAiPolished(false);
+    setShowCustomLinkBox(!portfolioMatch.hasExactNicheMatch);
+    setLinkInput('');
+    setCustomLinks([]);
+    setAiReady(false);
     userEditedRef.current = false;
-  }, [lead, resolvedDefaultMode, latestCallNote]);
+  }, [lead, latestCallNote, portfolioMatch.hasExactNicheMatch]);
 
+  // Build instant base draft from logs (or 1st pitch) + any custom links
   useEffect(() => {
-    if (!lead) return;
-    setGujText(buildMessageForTypeAndLang(lead, activeMode, 'gujarati', callDiscussion, selectedTopics));
-    setEngText(buildMessageForTypeAndLang(lead, activeMode, 'english', callDiscussion, selectedTopics));
-    setAiPolished(false);
-  }, [lead, activeMode, callDiscussion, selectedTopics]);
+    if (!lead || userEditedRef.current) return;
+    if (hasCallLogs) {
+      setGujText(buildCallBasedWhatsAppMessage(lead, latestCallNote, 'gujarati', [], customLinks));
+      setEngText(buildCallBasedWhatsAppMessage(lead, latestCallNote, 'english', [], customLinks));
+    } else {
+      setGujText(getLeadWhatsAppMessage(lead, 'gujarati', customLinks));
+      setEngText(getLeadWhatsAppMessage(lead, 'english', customLinks));
+    }
+    setAiReady(false);
+  }, [lead, hasCallLogs, latestCallNote, customLinks]);
 
-  const runAiDraft = async (topicsOverride = selectedTopics, silent = false) => {
+  const runAiGeneration = async (linksOverride = customLinks) => {
     const leadId = String(lead?._id || lead?.id || '');
-    if (!leadId || generatingAi) return;
+    if (!leadId) return;
     setGeneratingAi(true);
     try {
-      const { data } = await generateCallFollowupWhatsApp(leadId, callDiscussion, topicsOverride);
-      if (!silent || !userEditedRef.current) {
+      const { data } = await generateCallFollowupWhatsApp(
+        leadId,
+        latestCallNote,
+        [],
+        linksOverride
+      );
+      if (!userEditedRef.current) {
         if (data?.messageGujarati) setGujText(data.messageGujarati);
         if (data?.messageEnglish) setEngText(data.messageEnglish);
-        setAiPolished(Boolean(data?.messageGujarati || data?.messageEnglish));
+        setAiReady(Boolean(data?.messageGujarati || data?.messageEnglish));
       }
     } catch (err) {
-      if (!silent) {
-        console.error(err);
-        const isRateLimit = err.response?.status === 429 || err.response?.data?.message?.includes('429');
-        alert(isRateLimit ? 'AI rate limit reached — please wait a few seconds.' : (err.response?.data?.message || 'Failed to draft AI message.'));
-      }
+      console.warn('Auto AI WhatsApp generation skipped:', err?.message || err);
     } finally {
       setGeneratingAi(false);
     }
   };
 
-  // Auto-polish silently in background when opening Based on Call mode with a real call note
+  // Automatically generate AI message from call logs (or when custom link is added)
   useEffect(() => {
-    if (actionType !== 'whatsapp' || activeMode !== 'call_based' || !lead) return;
-    const noteKey = `${String(lead._id || lead.id || '')}:${latestCallNote}`;
-    if (!latestCallNote || latestCallNote.length < 8 || autoAiAttemptedRef.current === noteKey) return;
-    autoAiAttemptedRef.current = noteKey;
+    if (actionType !== 'whatsapp' || !lead) return;
+    const leadId = String(lead._id || lead.id || '');
+    const customSig = customLinks.join('|');
+    const runKey = `${leadId}:${latestCallNote}:${customSig}`;
+    if (!hasCallLogs && customLinks.length === 0) return;
+    if (autoAiAttemptedRef.current === runKey) return;
+    autoAiAttemptedRef.current = runKey;
+
     const timer = setTimeout(() => {
-      runAiDraft(selectedTopics, true);
-    }, 150);
+      runAiGeneration(customLinks);
+    }, 120);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actionType, activeMode, lead, latestCallNote]);
+  }, [actionType, lead, hasCallLogs, latestCallNote, customLinks]);
 
   if (!lead || numbers.length === 0) return null;
 
-  const toggleTopic = (key) => {
+  const handleAddCustomLink = async () => {
+    const rawParts = linkInput
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => (/^https?:\/\//i.test(s) ? s : `https://${s}`));
+
+    if (rawParts.length === 0) return;
+
+    const nextLinks = [...new Set([...customLinks, ...rawParts])];
     userEditedRef.current = false;
-    setSelectedTopics((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
+    setCustomLinks(nextLinks);
+    setLinkInput('');
+
+    if (saveLinkForNiche && lead.businessType) {
+      const nextLib = mergeNicheLinksIntoLibrary(lead.businessType, rawParts);
+      if (nextLib) {
+        updateSettings({ portfolioLibrary: nextLib }).catch(() => {});
+      }
+    }
+  };
+
+  const handleRemoveCustomLink = (urlToRemove) => {
+    userEditedRef.current = false;
+    setCustomLinks((prev) => prev.filter((u) => u !== urlToRemove));
   };
 
   const handleCallNumber = (number) => {
@@ -189,7 +214,7 @@ export default function SelectContactModal({
     );
   }
 
-  const preferredFromCall = detectPreferredLanguageFromLead(lead, callDiscussion);
+  const preferredFromCall = detectPreferredLanguageFromLead(lead, latestCallNote);
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-[75] animate-in fade-in duration-150">
@@ -199,9 +224,7 @@ export default function SelectContactModal({
           <div className="min-w-0">
             <h3 className="font-extrabold text-slate-900 flex items-center gap-2 text-sm sm:text-base flex-wrap">
               <FaWhatsapp className="text-[#25D366] shrink-0" size={18} />
-              <span className="truncate">
-                {activeMode === 'call_based' ? 'Call Follow-Up WhatsApp' : 'Choose WhatsApp Language'}
-              </span>
+              <span className="truncate">{lead.name}</span>
               {preferredFromCall && (
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                   preferredFromCall === 'gujarati'
@@ -213,7 +236,10 @@ export default function SelectContactModal({
               )}
             </h3>
             <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">
-              {lead.name}{isSecondTimeOrAfterCall ? ' • Follow-up after call' : ' • First-time outreach'}
+              {hasCallLogs
+                ? 'AI auto-drafted message from your call logs'
+                : 'Personalized WhatsApp intro ready to send'}
+              {lead.businessType ? ` • ${lead.businessType}` : ''}
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700 transition-colors p-1.5 rounded-lg hover:bg-slate-200/50 shrink-0">
@@ -245,155 +271,154 @@ export default function SelectContactModal({
             </div>
           )}
 
-          {/* Mode Selector: After-Call vs 1st Pitch vs Nudge vs Proposal */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { key: 'call_based', label: '📞 Based on Call' },
-              { key: 'pitch', label: '✨ 1st Pitch' },
-              { key: 'recap', label: '✅ Recap' },
-              { key: 'proposal', label: '📄 Proposal' },
-              { key: 'nudge', label: '⏰ 24h Nudge' },
-            ].map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => {
-                  userEditedRef.current = false;
-                  setActiveMode(m.key);
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                  activeMode === m.key
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          {/* New Niche Missing Example Box (appears automatically when niche has no saved link, or when toggled) */}
+          {showCustomLinkBox && (
+            <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                  <Link2 size={14} className="text-amber-600 shrink-0" />
+                  <span>
+                    {portfolioMatch.hasExactNicheMatch
+                      ? `Add extra demo link for ${lead.name}`
+                      : `No saved demo found for "${lead.businessType || 'this niche'}" — add a reference link`}
+                  </span>
+                </div>
+                {portfolioMatch.hasExactNicheMatch && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomLinkBox(false)}
+                    className="text-amber-700 hover:text-amber-900 p-0.5"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
 
-          {/* Call-Based Custom Discussion Input + Topic Chips + AI Dual-Language Draft */}
-          {activeMode === 'call_based' && (
-            <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
-                  <PhoneCall size={12} className="text-indigo-600" />
-                  What did client ask on call?
-                </label>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={linkInput}
+                  onChange={(e) => setLinkInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCustomLink();
+                    }
+                  }}
+                  placeholder="Paste demo / website link (e.g. https://example.com)"
+                  className="flex-1 text-xs bg-white border border-amber-300 rounded-lg px-2.5 py-2 focus:outline-none focus:border-indigo-500 text-slate-800 placeholder:text-slate-400"
+                />
                 <button
                   type="button"
-                  onClick={() => runAiDraft(selectedTopics, false)}
-                  disabled={generatingAi}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors shrink-0"
+                  onClick={handleAddCustomLink}
+                  disabled={!linkInput.trim()}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold shrink-0 transition-colors"
                 >
-                  <Sparkles size={11} />
-                  {generatingAi ? 'Polishing...' : '✨ AI Polish (Guj + Eng)'}
+                  <Plus size={13} />
+                  <span>Add Link</span>
                 </button>
               </div>
-              <textarea
-                rows={2}
-                value={callDiscussion}
-                onChange={(e) => {
-                  userEditedRef.current = false;
-                  setCallDiscussion(e.target.value);
-                }}
-                placeholder="Type what client asked (e.g. 'EMI calculator + 7 day delivery + cost + demo links')"
-                className="w-full text-xs bg-white border border-indigo-200 rounded-lg p-2 focus:outline-none focus:border-indigo-500 resize-none text-slate-800 placeholder:text-slate-400"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {CALL_FOLLOWUP_TOPICS.map((t) => {
-                  const active = selectedTopics.includes(t.key);
-                  return (
-                    <button
-                      key={t.key}
-                      type="button"
-                      onClick={() => toggleTopic(t.key)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
-                        active
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white text-slate-600 border-indigo-200 hover:border-indigo-400'
-                      }`}
+
+              {lead.businessType && (
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={saveLinkForNiche}
+                    onChange={(e) => setSaveLinkForNiche(e.target.checked)}
+                    className="rounded accent-amber-600"
+                  />
+                  <span>Save this link for future <strong>{lead.businessType}</strong> leads</span>
+                </label>
+              )}
+
+              {customLinks.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {customLinks.map((u) => (
+                    <span
+                      key={u}
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white border border-amber-300 text-[11px] font-semibold text-slate-700"
                     >
-                      {t.label}
-                    </button>
-                  );
-                })}
-              </div>
+                      <span className="truncate max-w-[220px]">{u.replace(/^https?:\/\/(www\.)?/i, '')}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomLink(u)}
+                        className="text-rose-500 hover:text-rose-700"
+                        title="Remove link"
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {/* 1-Tap Language Action Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleSendWhatsApp('gujarati')}
-              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm transition-all active:scale-[0.99] ${
-                preferredFromCall === 'gujarati' ? 'ring-2 ring-emerald-300 ring-offset-1' : ''
-              }`}
-            >
-              <span>🇮🇳</span>
-              <span>ગુજરાતી (Gujarati)</span>
-              <Send size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSendWhatsApp('english')}
-              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm shadow-sm transition-all active:scale-[0.99] ${
-                preferredFromCall === 'english' ? 'ring-2 ring-indigo-300 ring-offset-1' : ''
-              }`}
-            >
-              <span>🇬🇧</span>
-              <span>English</span>
-              <Send size={14} />
-            </button>
-          </div>
-
-          {/* Live Preview / Edit Tabs */}
+          {/* Clean Message Box + Simple Gujarati / English Switcher */}
           <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/60">
-            <div className="flex items-center justify-between px-3 py-2 bg-slate-100 border-b border-slate-200">
+            <div className="flex items-center justify-between px-3 py-2 bg-slate-100 border-b border-slate-200 gap-2 flex-wrap">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Preview / Edit Text</span>
                 {generatingAi ? (
-                  <span className="text-[10px] font-bold text-indigo-600 animate-pulse">✨ AI Polishing...</span>
-                ) : aiPolished ? (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-200">
-                    ✨ AI Polished
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 animate-pulse">
+                    <Sparkles size={12} /> AI writing from call logs...
                   </span>
-                ) : null}
+                ) : aiReady ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-200">
+                    <Sparkles size={11} /> AI Generated from Logs
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    WhatsApp Message
+                  </span>
+                )}
               </div>
+
               <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200">
                 <button
                   type="button"
                   onClick={() => setPreviewLang('gujarati')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
                     previewLang === 'gujarati' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  ગુજરાતી
+                  🇮🇳 ગુજરાતી
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewLang('english')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
                     previewLang === 'english' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  English
+                  🇬🇧 English
                 </button>
               </div>
             </div>
+
             <div className="p-2.5 bg-white">
               <textarea
-                rows={7}
+                rows={9}
                 value={previewLang === 'gujarati' ? gujText : engText}
                 onChange={(e) => {
                   userEditedRef.current = true;
                   if (previewLang === 'gujarati') setGujText(e.target.value);
                   else setEngText(e.target.value);
                 }}
-                className="w-full text-xs leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:border-emerald-500 resize-y"
+                className="w-full text-xs sm:text-[13px] leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-lg p-3 focus:outline-none focus:border-emerald-500 resize-y"
               />
             </div>
+
+            {!showCustomLinkBox && (
+              <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-200/70 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomLinkBox(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                >
+                  <Link2 size={11} /> + Add custom demo link
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -402,10 +427,10 @@ export default function SelectContactModal({
             <button
               type="button"
               onClick={() => handleSendWhatsApp(previewLang)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-extrabold shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors"
             >
-              <FaWhatsapp size={14} />
-              Send {previewLang === 'gujarati' ? 'ગુજરાતી' : 'English'} Now
+              <FaWhatsapp size={15} />
+              Send {previewLang === 'gujarati' ? 'ગુજરાતી' : 'English'} on WhatsApp
             </button>
             <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200" title="Choose how WhatsApp opens">
               <button

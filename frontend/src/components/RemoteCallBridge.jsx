@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Laptop, Smartphone, Phone, ExternalLink, X, Bluetooth } from 'lucide-react';
+import { Laptop, Smartphone, Phone, ExternalLink, X } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import {
   sendRemoteCallHandoff,
@@ -94,53 +94,24 @@ export function CallDeviceSwitcher() {
 export default function RemoteCallManager() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
-  const [sentToast, setSentToast] = useState(null);
   const [incomingCall, setIncomingCall] = useState(null);
 
-  // Listen on Laptop for outgoing remote call dispatches
+  // Silent handoff from Laptop -> Mobile when Mobile mode is explicitly selected (no Laptop popup)
   useEffect(() => {
-    const onDispatch = async (e) => {
+    const onDispatch = (e) => {
       const detail = e?.detail || {};
       if (!detail.phone) return;
-      setSentToast({
-        status: 'sending',
+      sendRemoteCallHandoff({
         phone: detail.phone,
-        leadName: detail.leadName || 'Lead',
+        leadName: detail.leadName || '',
         leadId: detail.leadId || '',
-      });
-      try {
-        await sendRemoteCallHandoff({
-          phone: detail.phone,
-          leadName: detail.leadName || '',
-          leadId: detail.leadId || '',
-          targetDevice: 'mobile',
-        });
-        setSentToast({
-          status: 'sent',
-          phone: detail.phone,
-          leadName: detail.leadName || 'Lead',
-          leadId: detail.leadId || '',
-        });
-      } catch {
-        setSentToast({
-          status: 'error',
-          phone: detail.phone,
-          leadName: detail.leadName || 'Lead',
-          leadId: detail.leadId || '',
-        });
-      }
+        targetDevice: 'mobile',
+      }).catch(() => {});
     };
 
     window.addEventListener('webiox:remote-call-dispatch', onDispatch);
     return () => window.removeEventListener('webiox:remote-call-dispatch', onDispatch);
   }, []);
-
-  // Auto-hide Laptop sent toast after 10s
-  useEffect(() => {
-    if (!sentToast) return;
-    const t = setTimeout(() => setSentToast(null), 10000);
-    return () => clearTimeout(t);
-  }, [sentToast]);
 
   // Listen on Mobile for incoming call handoffs from Laptop
   const checkIncomingCall = useCallback(async () => {
@@ -184,51 +155,9 @@ export default function RemoteCallManager() {
     };
   }, [user, checkIncomingCall]);
 
-  return (
-    <>
-      {sentToast && (
-        <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-[85] bg-slate-900 text-white border border-emerald-500/40 rounded-2xl shadow-2xl p-3.5 animate-in slide-in-from-bottom-4">
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                <Smartphone size={18} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-emerald-300">
-                  {sentToast.status === 'sending'
-                    ? 'Sending call to your Mobile...'
-                    : sentToast.status === 'error'
-                    ? 'Could not reach Mobile — dial on Laptop'
-                    : '📲 Sent to Your Mobile CRM!'}
-                </p>
-                <p className="text-sm font-bold text-white truncate mt-0.5">{sentToast.leadName}</p>
-                <p className="text-xs text-slate-300 font-mono">{sentToast.phone}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSentToast(null)}
-              className="p-1 text-slate-400 hover:text-white rounded-lg"
-            >
-              <X size={15} />
-            </button>
-          </div>
-          <div className="flex items-center gap-2 mt-3">
-            <button
-              type="button"
-              onClick={() => {
-                dialPhoneNumber(sentToast.phone, { forceLocal: true });
-                setSentToast(null);
-              }}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors"
-            >
-              <Bluetooth size={13} /> Dial on Laptop Instead
-            </button>
-          </div>
-        </div>
-      )}
+  if (!incomingCall) return null;
 
-      {incomingCall && (
+  return (
         <div className="fixed top-4 right-3 left-3 sm:left-auto sm:right-4 sm:w-96 z-[86] bg-emerald-950 text-white border-2 border-emerald-400 rounded-2xl shadow-2xl p-4 animate-in slide-in-from-top-4">
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-start gap-2.5 min-w-0">
@@ -284,7 +213,5 @@ export default function RemoteCallManager() {
             )}
           </div>
         </div>
-      )}
-    </>
   );
 }

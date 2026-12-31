@@ -73,6 +73,7 @@ function getMatchingPortfolioLinks(library, businessType = '', source = '', summ
     }
   }
 
+  const hasExactNicheMatch = Boolean(matchedCategory && Array.isArray(matchedCategory.links) && matchedCategory.links.length > 0);
   if (!matchedCategory) {
     matchedCategory = lib.categories.find((c) => c.key === 'services') || lib.categories[0];
   }
@@ -82,6 +83,7 @@ function getMatchingPortfolioLinks(library, businessType = '', source = '', summ
     portfolioUrl: lib.portfolioUrl || DEFAULT_PORTFOLIO_LIBRARY.portfolioUrl,
     categoryLabel: matchedCategory?.label || 'Web & CRM',
     links: Array.isArray(matchedCategory?.links) ? matchedCategory.links : [],
+    hasExactNicheMatch,
   };
 }
 

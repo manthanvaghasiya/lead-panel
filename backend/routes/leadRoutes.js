@@ -961,6 +961,27 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
     const selectedTopics = Array.isArray(req.body?.selectedTopics)
       ? req.body.selectedTopics.map(t => String(t || '').trim()).filter(Boolean).slice(0, 8)
       : [];
+    const customLinks = Array.isArray(req.body?.customLinks)
+      ? req.body.customLinks
+          .map((item) => {
+            if (typeof item === 'string') {
+              const url = item.trim();
+              if (!url) return null;
+              const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+              const host = safeUrl.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+              return { title: `${lead?.businessType || 'Niche'} Reference (${host})`, url: safeUrl, isOwn: false };
+            }
+            if (item && typeof item === 'object' && item.url) {
+              const url = String(item.url).trim();
+              if (!url) return null;
+              const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+              return { title: String(item.title || 'Reference Example').trim().slice(0, 100), url: safeUrl, isOwn: Boolean(item.isOwn) };
+            }
+            return null;
+          })
+          .filter(Boolean)
+          .slice(0, 5)
+      : [];
 
     const departmentFilter = getDepartmentFilter(req);
     const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter }).lean();
@@ -974,7 +995,11 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
       lead.socials?.summary
     );
 
-    const linksText = portfolioMatch.links
+    const combinedLinks = customLinks.length > 0
+      ? [...customLinks, ...(portfolioMatch.links || []).filter((l) => !customLinks.some((c) => c.url.toLowerCase() === String(l.url || '').toLowerCase()))]
+      : (portfolioMatch.links || []);
+
+    const linksText = combinedLinks
       .slice(0, 4)
       .map(l => `- ${l.title}: ${l.url} (${l.isOwn ? 'our live client project' : 'live design reference'})`)
       .join('\n');
@@ -984,7 +1009,8 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
       .map(log => `Date: ${new Date(log.date).toLocaleDateString()}, Status: ${log.statusAtTime || '-'}, Note: ${log.note}`)
       .join('\n');
 
-    const effectiveDiscussion = callDiscussion || (lead.callLogs?.length ? lead.callLogs[lead.callLogs.length - 1].note : '') || 'Follow-up after phone call discussion.';
+    const hasLogs = Boolean(lead.callLogs?.length || callDiscussion);
+    const effectiveDiscussion = callDiscussion || (lead.callLogs?.length ? lead.callLogs[lead.callLogs.length - 1].note : '') || 'First-time B2B outreach for custom website & automation.';
 
     const result = await callGeminiWithRetry(async genAI => {
       const model = genAI.getGenerativeModel({
@@ -992,7 +1018,9 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
         generationConfig: { responseMimeType: 'application/json' },
       });
       const prompt = `You are Manthan, Founder of Webiox Digital Solution in Surat (${portfolioMatch.agencyUrl}, Portfolio: ${portfolioMatch.portfolioUrl}).
-You ALREADY sent an intro earlier and just spoke with this client on a phone call. Now write TWO world-class, high-converting WhatsApp messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — based strictly on what was discussed on the phone call.
+${hasLogs
+  ? 'You ALREADY sent an intro earlier and spoke / followed up with this client. Write TWO world-class, high-converting WhatsApp messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — generated directly from the logged call history below.'
+  : 'Write TWO high-converting FIRST-TIME WhatsApp outreach messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — tailored to this business and any reference link provided.'}
 
 Lead Profile:
 - Business Name: ${lead.name}
@@ -1004,12 +1032,11 @@ Lead Profile:
 - Next Follow-up Scheduled: ${lead.followupDate ? new Date(lead.followupDate).toLocaleDateString() : 'Not set'}${lead.followupTime ? ` ${lead.followupTime}` : ''}${lead.followupLabel ? ` (${lead.followupLabel})` : ''}
 
 Call History:
-${recentLogs || 'No prior logs'}
+${recentLogs || 'No prior logs (First-time outreach)'}
 
-Today's Call Discussion & Selected Topics:
+Latest Call Context:
 Discussion Note: """${effectiveDiscussion.slice(0, 1200)}"""
-Topics to Highlight: ${selectedTopics.join(', ') || 'Based on call discussion'}
-
+${selectedTopics.length ? `Topics to Highlight: ${selectedTopics.join(', ')}\n` : ''}${customLinks.length ? `IMPORTANT CUSTOM REFERENCE LINKS PROVIDED BY USER (MUST BE INCLUDED CLEANLY IN BOTH MESSAGES):\n${customLinks.map(l => `- ${l.url}`).join('\n')}\n` : ''}
 Matching Webiox Portfolio & Live Links (${portfolioMatch.categoryLabel}):
 ${linksText || `- ${portfolioMatch.agencyUrl}`}
 
