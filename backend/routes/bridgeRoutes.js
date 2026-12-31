@@ -217,4 +217,39 @@ router.get('/summary', async (req, res) => {
   }
 });
 
+// 3. All currently active IMPORTANT Tech meetings (used by LifeOS 1-click Sync Meetings)
+router.get('/important-meetings', async (req, res) => {
+  try {
+    const leads = await Lead.find({
+      department: 'tech',
+      isOldData: { $ne: true },
+      followupImportant: true,
+      followupDate: { $ne: null },
+      type: { $nin: ['Won', 'Lost'] },
+    })
+      .select('name businessType city type status followupDate followupTime followupLabel followupImportant')
+      .sort({ followupDate: 1 })
+      .lean();
+
+    const meetings = leads.map((l) => ({
+      crmLeadId: String(l._id),
+      name: l.name,
+      businessType: l.businessType || '',
+      city: l.city || '',
+      type: l.type || 'Warm',
+      status: l.status || 'Pending',
+      followupDate: getIstDateKey(l.followupDate),
+      followupTime: l.followupTime || '',
+      followupLabel: l.followupLabel || '',
+      followupImportant: true,
+      crmUrl: `${CRM_PUBLIC_BASE}/leads/${l._id}`,
+    }));
+
+    res.json({ department: 'tech', count: meetings.length, meetings });
+  } catch (err) {
+    console.error('[CRM-BRIDGE] important-meetings error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to fetch important meetings.' });
+  }
+});
+
 module.exports = router;

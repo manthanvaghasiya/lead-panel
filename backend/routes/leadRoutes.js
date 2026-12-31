@@ -19,6 +19,7 @@ const Lead = require('../models/Lead');
 const { callGeminiWithRetry, getCachedSettingsDoc } = require('../utils/geminiHelper');
 const { getMatchingPortfolioLinks } = require('../utils/portfolioConfig');
 const { generateBlindIndex, encryptPII } = require('../utils/cryptoVault');
+const { syncImportantMeetingToLifeOS, cancelMeetingInLifeOS } = require('../utils/lifeosBridge');
 const { authorizeRoles, getDepartmentFilter } = require('../middleware/authMiddleware');
 const { exportLimiter } = require('../middleware/rateLimiters');
 const { logAudit } = require('../services/auditLogger');
@@ -324,6 +325,7 @@ router.post('/', async (req, res) => {
     });
 
     const newLead = await lead.save();
+    syncImportantMeetingToLifeOS(newLead);
 
     logAudit({
       action: 'LEAD_CREATE',
@@ -439,6 +441,7 @@ router.patch('/:id', async (req, res) => {
     if (!updatedLead) {
       return res.status(404).json({ message: 'Lead not found or unauthorized.' });
     }
+    syncImportantMeetingToLifeOS(updatedLead);
 
     logAudit({
       action: 'LEAD_UPDATE',
@@ -467,6 +470,7 @@ router.delete('/:id', authorizeRoles('admin', 'tech', 'marketing', 'oldata', 'go
     if (!lead) {
       return res.status(404).json({ message: 'Lead not found or unauthorized.' });
     }
+    cancelMeetingInLifeOS(lead._id);
 
     logAudit({
       action: 'LEAD_DELETE',
@@ -692,6 +696,7 @@ router.post('/:id/call-logs', async (req, res) => {
     ).lean();
 
     if (!updatedLead) return res.status(404).json({ message: 'Lead not found or unauthorized.' });
+    syncImportantMeetingToLifeOS(updatedLead);
 
     logAudit({
       action: 'LEAD_UPDATE',
@@ -758,6 +763,7 @@ router.put('/:id/call-logs/:logId', async (req, res) => {
       { returnDocument: 'after' }
     ).lean();
     if (!updatedLead) return res.status(404).json({ message: 'Lead or call log not found or access denied.' });
+    syncImportantMeetingToLifeOS(updatedLead);
 
     res.json(sanitizeOutput(Lead.formatPlainForRole(updatedLead, req.user.role)));
   } catch (err) {
