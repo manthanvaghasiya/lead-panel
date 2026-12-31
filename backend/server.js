@@ -90,8 +90,10 @@ const settingsRoutes = require('./routes/settingsRoutes');
 const authRoutes = require('./routes/authRoutes');
 const linkedinRoutes = require('./routes/linkedinRoutes');
 const googleLeadRoutes = require('./routes/googleLeadRoutes');
+const bridgeRoutes = require('./routes/bridgeRoutes');
 
 app.use(['/_/backend/api/auth', '/api/auth'], authRoutes);
+app.use(['/_/backend/api/bridge', '/api/bridge'], bridgeRoutes);
 app.use(['/_/backend/api/leads', '/api/leads'], protect, leadRoutes);
 app.use(['/_/backend/api/settings', '/api/settings'], protect, settingsRoutes);
 app.use(['/_/backend/api/linkedin', '/api/linkedin'], protect, authorizeRoles('admin', 'linkedin'), linkedinRoutes);
