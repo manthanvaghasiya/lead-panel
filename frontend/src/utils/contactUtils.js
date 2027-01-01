@@ -318,6 +318,9 @@ export const containsGujaratiScript = (text = '') => /[\u0A80-\u0AFF]/.test(Stri
 
 export const getLeadWhatsAppMessage = (lead, lang = 'english', customLinks = []) => {
   const targetLang = String(lang || 'english').toLowerCase() === 'gujarati' ? 'gujarati' : 'english';
+  if (isSelfDriveCarRentalLead(lead)) {
+    return buildCarRentalWhatsAppMessage(lead, targetLang, customLinks);
+  }
   const savedEn = typeof lead?.socials?.whatsappMessage === 'string' ? lead.socials.whatsappMessage.trim() : '';
   const savedGu = typeof lead?.socials?.whatsappMessageGujarati === 'string' ? lead.socials.whatsappMessageGujarati.trim() : '';
   const hasCustomLinks = Array.isArray(customLinks) && customLinks.length > 0;
@@ -452,10 +455,88 @@ export const CAR_DEALER_PROPOSAL_PDFS = {
   },
 };
 
+export const SELF_DRIVE_DEMO_URL =
+  'https://sites.google.com/d/10VH5fFJLPF-705EPy6ivE2WqmObidyIS/p/1FWoHiKkGH08dQB5jCuS3D5dRDyN-i2Zl/edit';
+
+export const isSelfDriveCarRentalLead = (lead) => {
+  if (!lead) return false;
+  const combined = `${lead.businessType || ''} ${lead.name || ''} ${lead.source || ''} ${lead.socials?.summary || ''}`;
+  return /\b(self[- ]?drive|car[- ]?rental|rental[- ]?car|rent[- ]?a[- ]?car|wedding[- ]?car|cab[- ]?rental|fleet[- ]?rental)\b/i.test(
+    combined
+  );
+};
+
 export const isCarDealerLead = (lead) => {
   if (!lead) return false;
   const combined = `${lead.businessType || ''} ${lead.name || ''} ${lead.source || ''} ${lead.socials?.summary || ''}`;
   return /\b(car|cars|auto|motors?|showroom|self[- ]?drive|dealership|used car|pre[- ]?owned|vehicle)\b/i.test(combined);
+};
+
+export const buildCarRentalWhatsAppMessage = (lead, lang = 'gujarati', customLinks = [], callDiscussion = '') => {
+  const isGujarati = String(lang || 'gujarati').toLowerCase() === 'gujarati';
+  const greetingName = cleanOwnerGreeting(lead, isGujarati);
+  const customLinkLines = normalizeCustomLinkItems(customLinks, 'Reference')
+    .filter((item) => {
+      const u = String(item.url || '').toLowerCase();
+      return !u.includes('hariramcars.com') && !u.includes('sadgurucarsurat.com') && !u.includes('sites.google.com/d/10vh5ffjlpf');
+    })
+    .map((item) => `${item.title}: ${item.url}`);
+
+  const cleanCallContext = callDiscussion && !isGenericInternalLog(callDiscussion) && callDiscussion.length >= 12
+    ? String(callDiscussion).trim()
+    : '';
+
+  if (isGujarati) {
+    const intro = cleanCallContext
+      ? `જય શ્રી કૃષ્ણ ${greetingName}, હમણાં ફોન પર આપણી વાત થઈ એ મુજબ Webiox Digital Solution (સુરત) માંથી મંથન.`
+      : `જય શ્રી કૃષ્ણ ${greetingName}, હું મંથન — Webiox Digital Solution (સુરત) માંથી.`;
+
+    return [
+      intro,
+      '',
+      'ફોન પર પૂછપરછ અને ફેક બુકિંગનો સમય બગડે છે: દરેક કસ્ટમરે ગાડી ખાલી છે કે નહીં તે પૂછવા ફોન કરવો પડે છે, અને એડવાન્સ વગર બુકિંગ કન્ફર્મ થતું નથી.',
+      '→ ટેક સોલ્યુશન: કસ્ટમર જાતે તારીખ-ટાઈમ મુજબ ગાડી ચેક કરે, Driving License અને Aadhaar અપલોડ કરે અને ટોકન એડવાન્સ પે કરે—એટલે તમારી પાસે ફક્ત સિરિયસ અને કન્ફર્મ બુકિંગ જ આવે.',
+      '',
+      'અમારું લાઈવ ઓટોમોબાઈલ કામ:',
+      '',
+      'https://hariramcars.com',
+      '',
+      'https://sadgurucarsurat.com',
+      '',
+      'સેલ્ફ-ડ્રાઈવ બુકિંગ ડેમો (કસ્ટમર કેટલી સરળતાથી ગાડી બુક કરી શકે તે જુઓ):',
+      '',
+      SELF_DRIVE_DEMO_URL,
+      ...(customLinkLines.length ? ['', 'વધુ રેફરન્સ લિંક:', ...customLinkLines] : []),
+      '',
+      'સાથે તમારી હાલની Meta AI લિંક પણ અહીં મોકલી આપજો, હું ચેક કરીને કહી દઉં કે Google માં કેમ નથી દેખાતી. ડેમો જોઈને જણાવજો સર!',
+      '— મંથન, Webiox',
+    ].join('\n');
+  }
+
+  const enIntro = cleanCallContext
+    ? `Hi ${greetingName}, great speaking with you just now — Manthan here from Webiox Digital Solution (Surat).`
+    : `Hi ${greetingName}, Manthan here from Webiox Digital Solution (Surat).`;
+
+  return [
+    enIntro,
+    '',
+    'Phone inquiries & fake bookings waste time: Every customer has to call just to ask if a car is available, and without token advance, bookings never stay confirmed.',
+    '→ Tech Solution: Customers check car availability by date & time themselves, upload their Driving License & Aadhaar online, and pay a token advance — so you only receive serious, confirmed bookings.',
+    '',
+    'Our Live Automobile Work:',
+    '',
+    'https://hariramcars.com',
+    '',
+    'https://sadgurucarsurat.com',
+    '',
+    'Self-Drive Booking Demo (see how easily a customer can book a car):',
+    '',
+    SELF_DRIVE_DEMO_URL,
+    ...(customLinkLines.length ? ['', 'Additional Reference:', ...customLinkLines] : []),
+    '',
+    "Also please share your existing Meta AI link here — I'll check and tell you why it's not showing up on Google. Please review the demo and let me know, Sir!",
+    '— Manthan, Webiox',
+  ].join('\n');
 };
 
 export const getCarDealerProposalPdf = (lang = 'gujarati') => {
@@ -534,6 +615,9 @@ export const shareOrDownloadProposalPdf = async (lang = 'gujarati', lead = null,
 
 export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLinks = []) => {
   const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
+  if (isSelfDriveCarRentalLead(lead)) {
+    return buildCarRentalWhatsAppMessage(lead, isGujarati ? 'gujarati' : 'english', customLinks);
+  }
   const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
   const greetingName = cleanOwnerGreeting(lead, isGujarati);
 
@@ -1687,11 +1771,14 @@ const isGenericInternalLog = (text = '') => {
 
 export const buildCallBasedWhatsAppMessage = (lead, callDiscussion = '', lang = 'english', selectedTopics = [], customLinks = []) => {
   const isGujarati = String(lang || 'english').toLowerCase() === 'gujarati';
-  const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
-  const owner = cleanOwnerGreeting(lead, isGujarati);
   const logs = Array.isArray(lead?.callLogs) ? lead.callLogs : [];
   const latestNote = logs.length > 0 ? String(logs[logs.length - 1]?.note || '').trim() : '';
   const discussion = String(callDiscussion || latestNote || '').trim();
+  if (isSelfDriveCarRentalLead(lead)) {
+    return buildCarRentalWhatsAppMessage(lead, isGujarati ? 'gujarati' : 'english', customLinks, discussion);
+  }
+  const name = (lead?.name || '').trim() || (isGujarati ? 'તમારો બિઝનેસ' : 'your business');
+  const owner = cleanOwnerGreeting(lead, isGujarati);
   const catLower = `${lead?.businessType || ''} ${discussion}`.toLowerCase();
   const topicSet = new Set(Array.isArray(selectedTopics) ? selectedTopics : []);
 

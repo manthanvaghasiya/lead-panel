@@ -1011,9 +1011,10 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
 
     const hasLogs = Boolean(lead.callLogs?.length || callDiscussion);
     const effectiveDiscussion = callDiscussion || (lead.callLogs?.length ? lead.callLogs[lead.callLogs.length - 1].note : '') || 'First-time B2B outreach for custom website & automation.';
-    const isCarDealer = /\b(car|cars|auto|motors?|showroom|self[- ]?drive|dealership|used car|pre[- ]?owned|vehicle)\b/i.test(
-      `${lead.businessType || ''} ${lead.name || ''} ${lead.source || ''} ${lead.socials?.summary || ''}`
-    );
+    const combinedLeadCtx = `${lead.businessType || ''} ${lead.name || ''} ${lead.source || ''} ${lead.socials?.summary || ''}`;
+    const isSelfDriveRental = /\b(self[- ]?drive|car[- ]?rental|rental[- ]?car|rent[- ]?a[- ]?car|wedding[- ]?car|cab[- ]?rental|fleet[- ]?rental)\b/i.test(combinedLeadCtx);
+    const isCarDealer = !isSelfDriveRental && /\b(car|cars|auto|motors?|showroom|dealership|used car|pre[- ]?owned|vehicle)\b/i.test(combinedLeadCtx);
+    const selfDriveDemoUrl = 'https://sites.google.com/d/10VH5fFJLPF-705EPy6ivE2WqmObidyIS/p/1FWoHiKkGH08dQB5jCuS3D5dRDyN-i2Zl/edit';
     const carPdfGujUrl = 'https://leads.webiox.tech/proposals/Webiox-Car-Dealer-Proposal-Gujarati.pdf';
     const carPdfEngUrl = 'https://leads.webiox.tech/proposals/Webiox-Car-Dealer-Proposal-English.pdf';
 
@@ -1041,7 +1042,16 @@ ${recentLogs || 'No prior logs (First-time outreach)'}
 
 Latest Call Context:
 Discussion Note: """${effectiveDiscussion.slice(0, 1200)}"""
-${selectedTopics.length ? `Topics to Highlight: ${selectedTopics.join(', ')}\n` : ''}${customLinks.length ? `IMPORTANT CUSTOM REFERENCE LINKS PROVIDED BY USER (MUST BE INCLUDED CLEANLY IN BOTH MESSAGES):\n${customLinks.map(l => `- ${l.url}`).join('\n')}\n` : ''}${isCarDealer ? `DEDICATED CAR DEALERSHIP PROPOSAL PDF LINKS (MUST INCLUDE THE MATCHING LANGUAGE PDF URL CLEANLY):\n- In messageGujarati include: 📄 શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી): ${carPdfGujUrl}\n- In messageEnglish include: 📄 Complete Dealership Proposal PDF (7 Pages): ${carPdfEngUrl}\n` : ''}
+${selectedTopics.length ? `Topics to Highlight: ${selectedTopics.join(', ')}\n` : ''}${customLinks.length ? `IMPORTANT CUSTOM REFERENCE LINKS PROVIDED BY USER (MUST BE INCLUDED CLEANLY IN BOTH MESSAGES):\n${customLinks.map(l => `- ${l.url}`).join('\n')}\n` : ''}${isSelfDriveRental ? `DEDICATED CAR RENTAL / SELF-DRIVE PITCH & LINKS (CRITICAL — FOLLOW THIS EXACT STRUCTURE IN BOTH LANGUAGES):
+- Core Problem & Solution to highlight: Phone inquiries & fake bookings without advance waste time (customers call just to check if cars are free, and without token advance bookings aren't confirmed). Tech solution: Customer checks car availability by date & time themselves, uploads Driving License & Aadhaar online, and pays token advance — so the owner only receives serious, confirmed bookings.
+- In messageGujarati MUST include these exact links & closing note:
+  અમારું લાઈવ ઓટોમોબાઈલ કામ:
+  https://hariramcars.com
+  https://sadgurucarsurat.com
+  સેલ્ફ-ડ્રાઈવ બુકિંગ ડેમો (કસ્ટમર કેટલી સરળતાથી ગાડી બુક કરી શકે તે જુઓ):
+  ${selfDriveDemoUrl}
+  સાથે તમારી હાલની Meta AI લિંક પણ અહીં મોકલી આપજો, હું ચેક કરીને કહી દઉં કે Google માં કેમ નથી દેખાતી. ડેમો જોઈને જણાવજો સર!
+- In messageEnglish include the same links cleanly plus ask for their existing Meta AI link so you can check why it's not appearing on Google.\n` : ''}${isCarDealer ? `DEDICATED CAR DEALERSHIP PROPOSAL PDF LINKS (MUST INCLUDE THE MATCHING LANGUAGE PDF URL CLEANLY):\n- In messageGujarati include: 📄 શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી): ${carPdfGujUrl}\n- In messageEnglish include: 📄 Complete Dealership Proposal PDF (7 Pages): ${carPdfEngUrl}\n` : ''}
 Matching Webiox Portfolio & Live Links (${portfolioMatch.categoryLabel}):
 ${linksText || `- ${portfolioMatch.agencyUrl}`}
 
@@ -1093,9 +1103,16 @@ Return ONE valid JSON object:
     });
 
     const parsed = parseGeminiJsonResponse(result.response.text());
-    let msgEng = cleanExtractedStr(parsed.messageEnglish, 1400);
-    let msgGuj = cleanExtractedStr(parsed.messageGujarati, 1400);
-    if (isCarDealer) {
+    let msgEng = cleanExtractedStr(parsed.messageEnglish, 1600);
+    let msgGuj = cleanExtractedStr(parsed.messageGujarati, 1600);
+    if (isSelfDriveRental) {
+      if (msgEng && !msgEng.includes(selfDriveDemoUrl)) {
+        msgEng = `${msgEng}\n\nOur Live Automobile Work:\nhttps://hariramcars.com\nhttps://sadgurucarsurat.com\n\nSelf-Drive Booking Demo:\n${selfDriveDemoUrl}`;
+      }
+      if (msgGuj && !msgGuj.includes(selfDriveDemoUrl)) {
+        msgGuj = `${msgGuj}\n\nઅમારું લાઈવ ઓટોમોબાઈલ કામ:\n\nhttps://hariramcars.com\n\nhttps://sadgurucarsurat.com\n\nસેલ્ફ-ડ્રાઈવ બુકિંગ ડેમો (કસ્ટમર કેટલી સરળતાથી ગાડી બુક કરી શકે તે જુઓ):\n\n${selfDriveDemoUrl}`;
+      }
+    } else if (isCarDealer) {
       if (msgEng && !msgEng.includes(carPdfEngUrl)) {
         msgEng = `${msgEng}\n\n📄 *Complete Dealership Proposal PDF (7 Pages):*\n${carPdfEngUrl}`;
       }

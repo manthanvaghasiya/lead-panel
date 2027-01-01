@@ -12,6 +12,7 @@ import {
   saveWhatsAppOpenMode,
   detectPreferredLanguageFromLead,
   isCarDealerLead,
+  isSelfDriveCarRentalLead,
   getCarDealerProposalPdf,
   appendProposalPdfToMessage,
   removeProposalPdfFromMessage,
@@ -63,8 +64,8 @@ export default function SelectContactModal({
   const [linkInput, setLinkInput] = useState('');
   const [customLinks, setCustomLinks] = useState([]);
   const [saveLinkForNiche, setSaveLinkForNiche] = useState(true);
-  const isCarDealer = useMemo(() => isCarDealerLead(lead), [lead]);
-  const [includeCarPdf, setIncludeCarPdf] = useState(() => isCarDealerLead(lead));
+  const isCarDealer = useMemo(() => isCarDealerLead(lead) && !isSelfDriveCarRentalLead(lead), [lead]);
+  const [includeCarPdf, setIncludeCarPdf] = useState(() => isCarDealerLead(lead) && !isSelfDriveCarRentalLead(lead));
   const [pdfActionStatus, setPdfActionStatus] = useState('');
 
   const userEditedRef = useRef(false);
@@ -78,7 +79,7 @@ export default function SelectContactModal({
     setShowCustomLinkBox(!portfolioMatch.hasExactNicheMatch);
     setLinkInput('');
     setCustomLinks([]);
-    setIncludeCarPdf(isCarDealerLead(lead));
+    setIncludeCarPdf(isCarDealerLead(lead) && !isSelfDriveCarRentalLead(lead));
     setPdfActionStatus('');
     setAiReady(false);
     userEditedRef.current = false;

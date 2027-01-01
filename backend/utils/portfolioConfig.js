@@ -3,6 +3,16 @@ const DEFAULT_PORTFOLIO_LIBRARY = {
   portfolioUrl: 'https://manthan.webiox.tech/',
   categories: [
     {
+      key: 'self-drive',
+      label: 'Self-Drive & Car Rental Booking',
+      keywords: ['self-drive', 'self drive', 'car rental', 'rental car', 'rent a car', 'wedding car', 'cab rental', 'fleet rental'],
+      links: [
+        { title: 'Self-Drive Booking Demo', url: 'https://sites.google.com/d/10VH5fFJLPF-705EPy6ivE2WqmObidyIS/p/1FWoHiKkGH08dQB5jCuS3D5dRDyN-i2Zl/edit', isOwn: true },
+        { title: 'Hariram Cars (Live Automobile)', url: 'https://hariramcars.com', isOwn: true },
+        { title: 'Sadguru Car Surat (Live Automobile)', url: 'https://sadgurucarsurat.com', isOwn: true },
+      ],
+    },
+    {
       key: 'automotive',
       label: 'Car Dealers, Self-Drive & Auto CRM',
       keywords: ['car', 'auto', 'motor', 'showroom', 'vehicle', 'self-drive', 'rental', 'driving', 'garage', 'insurance'],
@@ -60,9 +70,14 @@ const DEFAULT_PORTFOLIO_LIBRARY = {
 };
 
 function getMatchingPortfolioLinks(library, businessType = '', source = '', summary = '') {
-  const lib = library && Array.isArray(library.categories) && library.categories.length > 0
+  const rawLib = library && Array.isArray(library.categories) && library.categories.length > 0
     ? library
     : DEFAULT_PORTFOLIO_LIBRARY;
+  const defaultSelfDrive = DEFAULT_PORTFOLIO_LIBRARY.categories.find((c) => c.key === 'self-drive');
+  const categories = rawLib.categories.some((c) => c.key === 'self-drive') || !defaultSelfDrive
+    ? rawLib.categories
+    : [defaultSelfDrive, ...rawLib.categories];
+  const lib = { ...rawLib, categories };
   const text = `${businessType || ''} ${source || ''} ${summary || ''}`.toLowerCase();
 
   let matchedCategory = null;

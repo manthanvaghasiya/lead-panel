@@ -3,6 +3,16 @@ export const DEFAULT_PORTFOLIO_LIBRARY = {
   portfolioUrl: 'https://manthan.webiox.tech/',
   categories: [
     {
+      key: 'self-drive',
+      label: 'Self-Drive & Car Rental Booking',
+      keywords: ['self-drive', 'self drive', 'car rental', 'rental car', 'rent a car', 'wedding car', 'cab rental', 'fleet rental'],
+      links: [
+        { title: 'Self-Drive Booking Demo', url: 'https://sites.google.com/d/10VH5fFJLPF-705EPy6ivE2WqmObidyIS/p/1FWoHiKkGH08dQB5jCuS3D5dRDyN-i2Zl/edit', isOwn: true },
+        { title: 'Hariram Cars (Live Automobile)', url: 'https://hariramcars.com', isOwn: true },
+        { title: 'Sadguru Car Surat (Live Automobile)', url: 'https://sadgurucarsurat.com', isOwn: true },
+      ],
+    },
+    {
       key: 'automotive',
       label: 'Car Dealers, Self-Drive & Auto CRM',
       keywords: ['car', 'auto', 'motor', 'showroom', 'vehicle', 'self-drive', 'rental', 'driving', 'garage', 'insurance'],
@@ -62,11 +72,19 @@ export const DEFAULT_PORTFOLIO_LIBRARY = {
 const PORTFOLIO_STORAGE_KEY = 'webiox_portfolio_library_v1';
 
 export function getCachedPortfolioLibrary() {
+  const defaultSelfDrive = DEFAULT_PORTFOLIO_LIBRARY.categories.find((c) => c.key === 'self-drive');
   try {
     const raw = localStorage.getItem(PORTFOLIO_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
+        const hasSelfDrive = parsed.categories.some((c) => c.key === 'self-drive');
+        if (!hasSelfDrive && defaultSelfDrive) {
+          return {
+            ...parsed,
+            categories: [defaultSelfDrive, ...parsed.categories],
+          };
+        }
         return parsed;
       }
     }
