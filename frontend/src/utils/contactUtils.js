@@ -469,6 +469,9 @@ export const isSelfDriveCarRentalLead = (lead) => {
 export const isCarDealerLead = (lead) => {
   if (!lead) return false;
   const combined = `${lead.businessType || ''} ${lead.name || ''} ${lead.source || ''} ${lead.socials?.summary || ''}`;
+  if (/\b(solar|overseas|visa|ielts|jewel|gold|modular|kitchen|granite|marble|mehendi)\b/i.test(combined)) {
+    return false;
+  }
   return /\b(car|cars|auto|motors?|showroom|self[- ]?drive|dealership|used car|pre[- ]?owned|vehicle)\b/i.test(combined);
 };
 
@@ -672,12 +675,37 @@ export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLin
         `• પ્રીમિયમ ઇવેન્ટ ગેલેરી અને ડેટ અવેલેબિલિટી ચેક`,
         `• બજેટ અને મહેમાન મુજબ સીધી WhatsApp બુકિંગ ઇન્ક્વાયરી`,
       ];
-    } else if (/bridal|saree|ethnic|boutique|fashion|lehenga/i.test(catLower)) {
+    } else if (/solar|rooftop|epc/i.test(catLower)) {
+      guBullets = [
+        `• PM સૂર્ય ઘર સબસિડી અને kW લોડ કેલ્ક્યુલેટર`,
+        `• લીડ ટ્રેકર CRM અને ઓટોમેટિક WhatsApp ક્વોટેશન`,
+      ];
+    } else if (/study\s*abroad|overseas|visa|ielts|immigrat/i.test(catLower)) {
+      guBullets = [
+        `• કન્ટ્રી અને વિઝા એલિજિબિલિટી ચેકર ફનલ`,
+        `• ઓટોમેટિક કાઉન્સેલિંગ સ્લોટ બુકિંગ અને WhatsApp CRM`,
+      ];
+    } else if (/jewel|gold|diamond|ornament/i.test(catLower)) {
+      guBullets = [
+        `• લક્ઝરી ડિજિટલ જ્વેલરી કેટેલોગ અને કેટેગરી ફિલ્ટર`,
+        `• વિડિયો-કોલ શોપિંગ અપોઈન્ટમેન્ટ અને WhatsApp ઇન્ક્વાયરી`,
+      ];
+    } else if (/modular|kitchen|furniture/i.test(catLower)) {
+      guBullets = [
+        `• L-Shape / U-Shape કિચન બજેટ એસ્ટિમેટર અને ડિઝાઇન ગેલેરી`,
+        `• સાઈટ-વિઝિટ બુકિંગ અને સીધું WhatsApp CRM`,
+      ];
+    } else if (/marble|granite|quartz|stone|tile|ceramic|fabustone/i.test(catLower)) {
+      guBullets = [
+        `• આર્કિટેક્ટ અને બિલ્ડર માટે Sq.Ft એસ્ટિમેટર અને સ્ટોન કેટેલોગ`,
+        `• 1-ટેપ સેમ્પલ રિક્વેસ્ટ અને WhatsApp ડીલર ઇન્ક્વાયરી`,
+      ];
+    } else if (/bridal|saree|ethnic|boutique|fashion|lehenga|mehendi|mehndi/i.test(catLower)) {
       guBullets = [
         `• કલેક્શન મુજબ ફાસ્ટ ડિજિટલ કેટલોગ અને શોકેસ`,
-        `• વિડિયો-કોલ અપોઈન્ટમેન્ટ અને સીધું WhatsApp બુકિંગ`,
+        `• વિડિયો-કોલ / એકેડેમી અપોઈન્ટમેન્ટ અને સીધું WhatsApp બુકિંગ`,
       ];
-    } else if (/interior|architect|real\s*estate|property|estate/i.test(catLower)) {
+    } else if (/interior|architect|turnkey|real\s*estate|property|estate/i.test(catLower)) {
       guBullets = [
         `• પ્રોજેક્ટ પોર્ટફોલિયો અને બજેટ/એરિયા ફિલ્ટર`,
         `• સાઈટ-વિઝિટ બુકિંગ અને ઇન્સ્ટન્ટ WhatsApp એલર્ટ`,
@@ -753,12 +781,37 @@ export const buildPersonalizedWhatsAppPitch = (lead, lang = 'english', customLin
       `• Curated venue/decor gallery with date-availability inquiry`,
       `• Budget & guest-count qualifier routed straight to WhatsApp`,
     ];
-  } else if (/bridal|saree|ethnic|boutique|fashion|lehenga/i.test(catLower)) {
+  } else if (/solar|rooftop|epc/i.test(catLower)) {
     enBullets = [
-      `• Fast digital lookbook organized by category & collection`,
-      `• Video-call bridal styling booking & direct WhatsApp orders`,
+      `• Interactive PM Surya Ghar subsidy & kW savings calculator`,
+      `• Automated homeowner lead qualification & WhatsApp CRM`,
     ];
-  } else if (/interior|architect|real\s*estate|property|estate/i.test(catLower)) {
+  } else if (/study\s*abroad|overseas|visa|ielts|immigrat/i.test(catLower)) {
+    enBullets = [
+      `• Instant country/visa eligibility checker funnel for students`,
+      `• Counselor slot booking & automated WhatsApp document flow`,
+    ];
+  } else if (/jewel|gold|diamond|ornament/i.test(catLower)) {
+    enBullets = [
+      `• Luxury digital jewellery showcase with category & weight filters`,
+      `• Video-call showcase booking & direct WhatsApp price inquiry`,
+    ];
+  } else if (/modular|kitchen|furniture/i.test(catLower)) {
+    enBullets = [
+      `• Interactive modular kitchen budget estimator (L/U-shape & finishes)`,
+      `• 3D project gallery & direct site-visit booking via WhatsApp`,
+    ];
+  } else if (/marble|granite|quartz|stone|tile|ceramic|fabustone/i.test(catLower)) {
+    enBullets = [
+      `• Searchable slab/stone catalog for architects & builders`,
+      `• Sq.ft estimator & 1-tap WhatsApp sample/quote request`,
+    ];
+  } else if (/bridal|saree|ethnic|boutique|fashion|lehenga|mehendi|mehndi/i.test(catLower)) {
+    enBullets = [
+      `• Fast digital lookbook / academy showcase by style & package`,
+      `• Direct WhatsApp appointment, rental & enrollment booking`,
+    ];
+  } else if (/interior|architect|turnkey|real\s*estate|property|estate/i.test(catLower)) {
     enBullets = [
       `• Editorial portfolio & BHK/budget project filter`,
       `• Direct site-visit scheduler with instant WhatsApp alerts`,
@@ -1138,24 +1191,44 @@ export const buildDefaultCallingKit = (lead) => {
     engProblem = `During peak wedding season in ${city}, families can't view full decor galleries or pre-check date/guest capacity online — flooding your phone with unqualified inquiries.`;
     gujSolution = `Ame ${bizName} mate premium visual showcase website + event date & budget qualifier banaviye chiye, jethi filter thayeli solid wedding leads seedhi tamara WhatsApp par aave.`;
     engSolution = `We craft a high-trust wedding portfolio for ${bizName} with curated event galleries, date & budget pre-qualification, and direct WhatsApp lead routing.`;
-  } else if (/interior|architect|modular|kitchen|property|real\s*estate|estate/i.test(catLower)) {
-    buildSummary = buildSummary || `Editorial Portfolio / Filterable Listing Portal + Budget & BHK Qualifier + Site-Visit Scheduling + WhatsApp CRM for ${bizName}.`;
+  } else if (/solar|rooftop|epc/i.test(catLower)) {
+    buildSummary = buildSummary || `Solar EPC Website + PM Surya Ghar Subsidy & kW Calculator + Installation Lead Tracker CRM for ${bizName}.`;
+    gujProblem = `Homeowners ane factory owners ne subsidy ketli malse ane ketla kW ni system lagavi e samjava call par vaar-vaar samjavu pade che — bina calculator site na hova thi leads leak thay che.`;
+    engProblem = `Without an online subsidy & rooftop kW calculator, prospects hesitate to inquire and your team wastes time filtering low-intent calls instead of closing installations.`;
+    gujSolution = `Ame ${bizName} mate smart PM Surya Ghar subsidy calculator + kW savings estimator + WhatsApp lead tracker CRM banaviye chiye.`;
+    engSolution = `We engineer a high-converting Solar EPC website for ${bizName} with an interactive subsidy/kW calculator and automated WhatsApp lead tracking.`;
+  } else if (/study\s*abroad|overseas|visa|ielts|immigrat/i.test(catLower)) {
+    buildSummary = buildSummary || `Study Abroad & Visa Portal + Country/Course Eligibility Checker + Counseling Slot Booking & Student CRM for ${bizName}.`;
+    gujProblem = `Students ane parents pehla Google par check kare che ke USA/UK/Canada eligibility che ke nai — purani HTTP site ke eligibility checker na hova thi serious inquiries competitor pase chali jaay che.`;
+    engProblem = `Students want quick country/IELTS eligibility answers online — an outdated HTTP site without an eligibility checker loses qualified visa inquiries before they ever call.`;
+    gujSolution = `Ame ${bizName} mate fast HTTPS Overseas Education portal + 60-second eligibility checker + counseling booking CRM banaviye chiye.`;
+    engSolution = `We upgrade ${bizName} to a fast Study Abroad & Visa portal featuring a 60-second eligibility checker, IELTS batch booking, and WhatsApp student CRM.`;
+  } else if (/jewel|gold|diamond|ornament/i.test(catLower)) {
+    buildSummary = buildSummary || `Luxury Digital Jewellery Lookbook + Collection/Purity Filter + Video-Call Appointment & WhatsApp Inquiry for ${bizName}.`;
+    gujProblem = `Instagram par ${igFollowers || 'saru'} audience hova chhata NRI ane bridal buyers Google par purity, bridal sets ane collection ek luxury website par jova maange che.`;
+    engProblem = `Even with strong Instagram trust, high-ticket jewellery and bridal buyers search Google to browse collections and book private video/showroom visits cleanly.`;
+    gujSolution = `Ame ${bizName} mate premium digital jewellery lookbook + bridal appointment booking + direct WhatsApp inquiry flow banaviye chiye.`;
+    engSolution = `We craft an ultra-clean digital jewellery showcase for ${bizName} with collection filters, private appointment booking, and direct WhatsApp buyer capture.`;
+  } else if (/interior|architect|modular|kitchen|furniture|turnkey|property|real\s*estate|estate/i.test(catLower)) {
+    buildSummary = buildSummary || (/modular|kitchen|furniture/i.test(catLower)
+      ? `Modular Kitchen & Turnkey Showcase + Interactive Sq.Ft / L-Shape Budget Estimator + Site-Visit Booking & WhatsApp CRM for ${bizName}.`
+      : `Editorial Portfolio / Filterable Listing Portal + Budget & BHK Qualifier + Site-Visit Scheduling + WhatsApp CRM for ${bizName}.`);
     gujProblem = isIgOnly
       ? `Tame Maps thi loko ne Instagram par moklo cho — pan high-ticket client project photos, floor plans ane budget qualifier ek clean website par jova maange che.`
-      : `High-budget clients Google par search kare tyare proper project showcase ane site-visit booking form na male to trust build thato nathi ane leads miss thay che.`;
-    engProblem = `High-ticket prospects in ${locality} expect a credible project portfolio with structured BHK/budget filtering and direct site-visit scheduling — not scattered social links.`;
-    gujSolution = `Ame ${bizName} mate clean project showcase + budget/requirement intake website banaviye chiye, jethi verified site-visit leads seedha CRM ma save thay.`;
-    engSolution = `We build a crisp portfolio & project-inquiry platform for ${bizName} with budget/location filtering and instant WhatsApp site-visit alerts.`;
-  } else if (/bridal|saree|ethnic|boutique|fashion|lehenga|closet|apparel|wear/i.test(catLower)) {
-    buildSummary = buildSummary || `Online Bridal/Ethnic Lookbook & Catalog + Custom Inquiry / Video-Call Appointment + WhatsApp Order Flow for ${bizName}.`;
+      : `High-budget clients Google par search kare tyare proper project showcase, budget estimator ane site-visit booking form na male to trust build thato nathi ane leads miss thay che.`;
+    engProblem = `High-ticket homeowners in ${locality} expect a credible project showcase with an instant budget estimator and site-visit booking — legacy HTTP sites drop mobile trust.`;
+    gujSolution = `Ame ${bizName} mate clean project showcase + budget estimator + site-visit intake website banaviye chiye, jethi verified leads seedha CRM ma save thay.`;
+    engSolution = `We build a crisp modern showcase & budget-estimator platform for ${bizName} with instant WhatsApp site-visit alerts.`;
+  } else if (/bridal|saree|ethnic|boutique|fashion|lehenga|closet|apparel|wear|mehendi|mehndi/i.test(catLower)) {
+    buildSummary = buildSummary || `Online Bridal Lookbook / Academy Portal + Package & Date Qualifier + Video-Call Appointment & WhatsApp Booking for ${bizName}.`;
     gujProblem = isIgOnly
-      ? `Instagram par ${igFollowers || 'saru'} audience hova chhata customers ne category, price range ke bridal appointment mate DM ma wait karvo pade che.`
-      : `Bahar gaam ke NRI brides Google par search kare tyare proper digital catalog ke video-call styling booking na hova thi showroom sudhi pahochta nathi.`;
-    engProblem = `Customers and NRI shoppers searching Google can't browse your latest collections by category/price or book a bridal video-call appointment without waiting on Instagram DMs.`;
-    gujSolution = `Ame ${bizName} mate fast digital lookbook + WhatsApp catalog & bridal appointment site banaviye chiye jethi showroom visit ane online orders banne vadhe.`;
-    engSolution = `We engineer a sleek digital catalog & appointment site for ${bizName} that turns Google and Instagram lookers into booked showroom visits and WhatsApp orders.`;
-  } else if (/ceramic|tile|marble|granite|wholesale|hardware/i.test(catLower)) {
-    buildSummary = buildSummary || `B2B / Architect Digital Product Catalog + Sq.Ft Area Estimator + Sample Request & Dealer WhatsApp CRM for ${bizName}.`;
+      ? `Instagram par ${igFollowers || 'saru'} audience hova chhata customers ne category, package range ke bridal/academy appointment mate DM ma wait karvo pade che.`
+      : `Bahar gaam ke NRI brides Google par search kare tyare proper digital lookbook ke booking portal na hova thi inquiry finalize nathi thati.`;
+    engProblem = `Brides and academy students searching Google can't browse your packages, check date availability, or book directly without getting buried in Instagram DMs.`;
+    gujSolution = `Ame ${bizName} mate fast digital lookbook + WhatsApp package & appointment booking site banaviye chiye jethi confirmed bookings vadhe.`;
+    engSolution = `We engineer a sleek digital lookbook & booking site for ${bizName} that converts Google and Instagram fans into paid bookings over WhatsApp.`;
+  } else if (/ceramic|tile|marble|granite|quartz|stone|fabustone|wholesale|hardware/i.test(catLower)) {
+    buildSummary = buildSummary || `B2B / Architect Digital Stone & Slab Catalog + Sq.Ft Area Estimator + Sample Request & Dealer WhatsApp CRM for ${bizName}.`;
     gujProblem = `Builders ane interior designers ne PDF catalogue mangava ke size/stock check karva phone karvo pade che — online searchable catalog na hova thi B2B orders slow pade che.`;
     engProblem = `Architects, builders, and bulk buyers waste time waiting for static PDFs over WhatsApp instead of filtering sizes/finishes and requesting samples instantly online.`;
     gujSolution = `Ame ${bizName} mate searchable B2B product catalog + sample/quote WhatsApp flow banaviye chiye jethi builders ane architects fatafat select kari sake.`;

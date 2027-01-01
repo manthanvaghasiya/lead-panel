@@ -1,18 +1,18 @@
 import Papa from 'papaparse';
-import { buildPersonalizedWhatsAppPitch, normalizeSinglePhoneDigits } from './contactUtils.js';
+import { buildDefaultCallingKit, buildPersonalizedWhatsAppPitch, normalizeSinglePhoneDigits } from './contactUtils.js';
 
 export const IMPORT_DB_FIELDS = [
   { key: 'name', label: 'Name / Business (Required)', icon: '👤', required: true },
   { key: 'mobile', label: 'Mobile (Required)', icon: '📱', required: true },
   { key: 'ownerName', label: 'Contact / Owner', icon: '🧑‍💼' },
-  { key: 'businessType', label: 'Category / Business Type', icon: '🏢' },
+  { key: 'businessType', label: 'Category / Niche', icon: '🏢' },
   { key: 'city', label: 'City', icon: '🏙️' },
   { key: 'address', label: 'Address', icon: '📍' },
   { key: 'type', label: 'Priority / Type (Hot/Warm/Cold)', icon: '🔥' },
   { key: 'status', label: 'Status', icon: '📊' },
   { key: 'source', label: 'Ask For', icon: '🌐' },
   { key: 'leadOrigin', label: 'Lead Came From', icon: '🧭' },
-  { key: 'website', label: 'Website / Website Status', icon: '🔗' },
+  { key: 'website', label: 'Website / Digital Gap', icon: '🔗' },
   { key: 'mapsUrl', label: 'Google Maps URL', icon: '🗺️' },
   { key: 'rating', label: 'Rating (or Combined)', icon: '⭐' },
   { key: 'reviews', label: 'Total Reviews', icon: '💬' },
@@ -58,7 +58,7 @@ const GEMINI_SHEET_FALLBACK_HEADERS = [
 
 const HEADER_RULES = {
   name: ['business name', 'company name', 'lead name', 'title', 'name'],
-  mobile: ['mobile', 'phone', 'contact number', 'whatsapp number', 'phones'],
+  mobile: ['mobile / whatsapp', 'mobile/whatsapp', 'whatsapp / mobile', 'mobile & whatsapp', 'mobile', 'phone', 'contact number', 'whatsapp number', 'phones'],
   ownerName: ['contact / owner', 'owner name', 'owner', 'contact person'],
   businessType: ['category', 'business type', 'business_type', 'sector', 'niche', 'industry'],
   city: ['city', 'town', 'location'],
@@ -67,7 +67,7 @@ const HEADER_RULES = {
   status: ['status', 'lead status'],
   source: ['ask for', 'source'],
   leadOrigin: ['lead came from', 'lead origin', 'origin', 'channel'],
-  website: ['website status', 'website', 'web_site', 'site'],
+  website: ['website status', 'digital gap', 'website gap', 'online gap', 'website', 'web_site', 'site', 'gap'],
   mapsUrl: ['google maps url', 'mapsurl', 'maps url', 'maps link', 'gmap', 'link'],
   rating: ['google rating & reviews', 'google rating', 'review_rating', 'rating', 'score'],
   reviews: ['total reviews', 'review_count', 'reviews', 'review count'],
@@ -101,7 +101,7 @@ const HEADER_RULES = {
   tags: ['tags', 'tag'],
 };
 
-const HEADER_HINT_REGEX = /\b(business|name|mobile|phone|city|category|status|priority|rating|whatsapp|email|instagram|follower|maps|pitch|owner|title|fact|build|script)\b/i;
+const HEADER_HINT_REGEX = /\b(business|name|mobile|phone|city|category|niche|status|priority|type|rating|whatsapp|email|instagram|follower|maps|pitch|digital\s*gap|owner|title|fact|build|script)\b/i;
 const GENERIC_LINK_LABELS = /^(open whatsapp|whatsapp|open|click|link|url|view|instagram|ig|maps?|open map)$/i;
 const SUMMARY_ROW_REGEX = /^(summary\s*metric|total\s*leads|top\s*priority\s*leads|high\s*priority\s*leads|surat\s*leads|gujarat.*leads)$/i;
 
@@ -274,6 +274,7 @@ export function autoMapHeaders(fileHeaders = []) {
       if (!hLower || hLower === '#') return false;
 
       if (field.key === 'status' && hLower.includes('website')) return false;
+      if (field.key === 'whatsappMessage' && /(mobile|phone|number|contact)/i.test(hLower)) return false;
       if (field.key === 'instagram' && hLower.includes('follower')) return false;
       if (field.key === 'youtube' && hLower.includes('sub')) return false;
       if (field.key === 'mapsUrl' && (hLower.includes('instagram') || hLower.includes('whatsapp'))) return false;
@@ -292,7 +293,7 @@ export function autoMapHeaders(fileHeaders = []) {
 
 export function detectGeminiDailySheet(fileHeaders = []) {
   const joined = fileHeaders.map((h) => String(h).toLowerCase()).join(' | ');
-  const signals = ['pitch angle', 'ig followers', 'website status', 'google rating', 'cold-call', 'priority'];
+  const signals = ['pitch angle', 'ig followers', 'website status', 'google rating', 'cold-call', 'priority', 'digital gap', 'niche', 'mobile / whatsapp'];
   const matches = signals.filter((s) => joined.includes(s)).length;
   return matches >= 2;
 }
@@ -353,18 +354,22 @@ export function parseRatingAndReviews(rawRating, rawReviews) {
   let reviews = rawReviews !== undefined && rawReviews !== null ? String(rawReviews).trim() : '';
 
   if (rating) {
-    const combined = rating.match(/(\d+(?:\.\d+)?)\s*(?:★|stars?|\/\s*5)?\s*(?:\(\s*([\d,]+)\s*\))?/i);
+    const combined = rating.match(/(\d+(?:\.\d+)?)\s*(?:★|stars?|\/\s*5)?\s*(?:\(\s*([\d,.]+\s*[KM]?)\s*\))?/i);
     if (combined) {
       rating = combined[1] || rating;
       if (!reviews && combined[2]) {
-        reviews = combined[2].replace(/,/g, '');
+        reviews = combined[2].trim();
       }
     }
   }
 
   if (reviews) {
-    const revDigits = reviews.replace(/[^\d]/g, '');
-    if (revDigits) reviews = revDigits;
+    if (/[KM]$/i.test(reviews.replace(/\s+/g, ''))) {
+      reviews = reviews.replace(/[, ]+/g, '').toUpperCase();
+    } else {
+      const revDigits = reviews.replace(/[^\d]/g, '');
+      if (revDigits) reviews = revDigits;
+    }
   }
 
   return { rating, reviews };
@@ -416,7 +421,17 @@ export function parseSocialStatusCell(rawIgFollowers, rawYoutubeSubs = '') {
 
 export function normalizeWebsiteField(rawWebsite) {
   const val = rawWebsite !== undefined && rawWebsite !== null ? String(rawWebsite).trim() : '';
-  if (!val) return { website: '', websiteLabel: '', websiteTags: [], extractedYoutubeSubs: '' };
+  if (!val) {
+    return {
+      website: '',
+      websiteLabel: '',
+      websiteTags: [],
+      extractedYoutubeSubs: '',
+      extractedIgFollowers: '',
+      extractedInstagramUrl: '',
+      extractedGapSummary: '',
+    };
+  }
 
   const urlMatch = val.match(/(https?:\/\/[^\s)]+)/i);
   const embeddedUrl = urlMatch ? urlMatch[1].trim() : '';
@@ -424,15 +439,83 @@ export function normalizeWebsiteField(rawWebsite) {
   const ytMatch = val.match(/(?:youtube|yt)\s*[:(]?\s*([\d.,]+\s*[KM]?)\s*subs?/i);
   const extractedYoutubeSubs = ytMatch && ytMatch[1] ? ytMatch[1].replace(/\s+/g, '').toUpperCase() : '';
 
+  const igFolMatch = val.match(/([\d.,]+\s*[KM]?)\s*IG\b/i);
+  const extractedIgFollowers = igFolMatch && igFolMatch[1] ? igFolMatch[1].replace(/\s+/g, '').toUpperCase() : '';
+
+  const igHandleMatch = val.match(/@([a-z0-9._]{2,40})/i);
+  const extractedInstagramUrl = igHandleMatch && igHandleMatch[1]
+    ? `https://www.instagram.com/${igHandleMatch[1].replace(/\.+$/, '')}/`
+    : '';
+
   const lower = val.toLowerCase();
 
-  if (/^(none|no|no website|n\/a|na|-)\b/i.test(lower)) {
+  if (/ig-?only|instagram\s*only|ig\s*only/i.test(lower)) {
+    return {
+      website: '',
+      websiteLabel: val,
+      websiteTags: ['Instagram Only'],
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
+  }
+  if (/^no\s+(?:estimator|subsidy|eligibility|package|budget|client|portal|crm|tracker|calc)/i.test(lower)) {
+    return {
+      website: '',
+      websiteLabel: val,
+      websiteTags: ['Needs Upgrade'],
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
+  }
+  if (/maps-?only|zero\s*site|^(none|no|no website|n\/a|na|-)\b/i.test(lower)) {
     const tags = ['No Website'];
     if (extractedYoutubeSubs) tags.push('YouTube Channel');
-    return { website: '', websiteLabel: val, websiteTags: tags, extractedYoutubeSubs };
+    return {
+      website: '',
+      websiteLabel: val,
+      websiteTags: tags,
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
   }
-  if (/instagram\s*only|ig\s*only/i.test(lower)) {
-    return { website: '', websiteLabel: 'Instagram only', websiteTags: ['Instagram Only'], extractedYoutubeSubs };
+  if (/legacy\s*(?:http|20\d{2}|wp|site|website)/i.test(lower)) {
+    return {
+      website: embeddedUrl || '',
+      websiteLabel: val,
+      websiteTags: ['Legacy Website'],
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
+  }
+  if (/justdial/i.test(lower)) {
+    return {
+      website: embeddedUrl || '',
+      websiteLabel: val,
+      websiteTags: ['Justdial URL'],
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
+  }
+  if (/^no\s+[a-z]/i.test(lower)) {
+    return {
+      website: '',
+      websiteLabel: val,
+      websiteTags: ['Needs Upgrade'],
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
   }
   if (/wa\s*catalog\s*only/i.test(lower)) {
     return {
@@ -440,20 +523,42 @@ export function normalizeWebsiteField(rawWebsite) {
       websiteLabel: embeddedUrl ? 'WA Catalog only' : val,
       websiteTags: ['WA Catalog Only'],
       extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
     };
   }
   if (/wa\s*group\s*only|whatsapp\s*only|wa\s*only/i.test(lower)) {
-    return { website: embeddedUrl || '', websiteLabel: 'WA Group only', websiteTags: ['WA Group Only'], extractedYoutubeSubs };
+    return {
+      website: embeddedUrl || '',
+      websiteLabel: 'WA Group only',
+      websiteTags: ['WA Group Only'],
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
   }
   if (/yt\s*only|youtube\s*only/i.test(lower)) {
-    return { website: embeddedUrl || '', websiteLabel: 'YT only', websiteTags: ['YT Only'], extractedYoutubeSubs };
+    return {
+      website: embeddedUrl || '',
+      websiteLabel: 'YT only',
+      websiteTags: ['YT Only'],
+      extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
+    };
   }
   if (/google\s*sites|sites\.google\.com/i.test(lower)) {
     return {
-      website: embeddedUrl || val,
-      websiteLabel: embeddedUrl || val,
+      website: embeddedUrl || '',
+      websiteLabel: val,
       websiteTags: ['Google Sites'],
       extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: val,
     };
   }
   if (/carshops\.app|grexa\.site|linktr\.ee/i.test(lower)) {
@@ -462,9 +567,20 @@ export function normalizeWebsiteField(rawWebsite) {
       websiteLabel: embeddedUrl || val,
       websiteTags: ['Bio-Link Site'],
       extractedYoutubeSubs,
+      extractedIgFollowers,
+      extractedInstagramUrl,
+      extractedGapSummary: '',
     };
   }
-  return { website: embeddedUrl || val, websiteLabel: embeddedUrl || val, websiteTags: [], extractedYoutubeSubs };
+  return {
+    website: embeddedUrl || val,
+    websiteLabel: embeddedUrl || val,
+    websiteTags: [],
+    extractedYoutubeSubs,
+    extractedIgFollowers,
+    extractedInstagramUrl,
+    extractedGapSummary: '',
+  };
 }
 
 export function extractWhatsAppMessageValue(rawCell) {
@@ -503,9 +619,17 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
 
   const { type, priorityTag } = normalizePriorityType(getVal('type'));
   const { rating, reviews } = parseRatingAndReviews(getVal('rating'), getVal('reviews'));
-  const { website, websiteLabel, websiteTags, extractedYoutubeSubs } = normalizeWebsiteField(getVal('website'));
+  const {
+    website,
+    websiteLabel,
+    websiteTags,
+    extractedYoutubeSubs,
+    extractedIgFollowers,
+    extractedInstagramUrl,
+    extractedGapSummary,
+  } = normalizeWebsiteField(getVal('website'));
   const { instagramFollowers, youtubeSubscribers } = parseSocialStatusCell(
-    getVal('instagramFollowers'),
+    getVal('instagramFollowers') || extractedIgFollowers,
     getVal('youtubeSubscribers') || extractedYoutubeSubs
   );
 
@@ -514,19 +638,27 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
     : [];
   const tags = [...new Set([...mappedTags, priorityTag, ...websiteTags].filter(Boolean))].slice(0, 10);
 
-  const summary = getVal('summary');
-  const ownerName = getVal('ownerName');
   const businessType = getVal('businessType');
   const city = getVal('city');
-  const instagram = getVal('instagram');
+  const rawSummary = getVal('summary');
+  const summary = rawSummary || (extractedGapSummary
+    ? `${businessType ? `${businessType} — ` : ''}${extractedGapSummary}`
+    : '');
+  const ownerName = getVal('ownerName');
+  const instagram = getVal('instagram') || extractedInstagramUrl;
   const leadOrigin = getVal('leadOrigin') || options.defaultLeadOrigin || '';
   const source = getVal('source') || options.defaultSource || 'Website';
-  const status = getVal('status') || options.defaultStatus || 'Pending';
+  const status = getVal('status') || options.defaultStatus || 'New';
 
   let extractedWaMessage = extractWhatsAppMessageValue(getVal('whatsappMessage'));
   if (!extractedWaMessage) {
     for (const [colKey, colVal] of Object.entries(row)) {
-      if (colKey !== mapping.whatsappMessage && /(whatsapp|wa\b|first.*message)/i.test(colKey)) {
+      if (
+        colKey !== mapping.whatsappMessage &&
+        colKey !== mapping.mobile &&
+        !/(mobile|phone|number|contact)/i.test(colKey) &&
+        /(whatsapp|wa\b|first.*message)/i.test(colKey)
+      ) {
         const candidate = extractWhatsAppMessageValue(colVal);
         if (candidate) {
           extractedWaMessage = candidate;
@@ -536,21 +668,47 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
     }
   }
   const hasExplicitWa = Boolean(extractedWaMessage);
+  const baseLeadForKit = {
+    name,
+    ownerName,
+    businessType,
+    city,
+    address: getVal('address'),
+    source,
+    website: website || websiteLabel,
+    socials: {
+      rating,
+      reviews,
+      instagram,
+      instagramFollowers,
+      youtubeSubscribers,
+      summary,
+      whatToBuild: getVal('whatToBuild'),
+    },
+  };
+
   let whatsappMessage = extractedWaMessage;
-  if (!whatsappMessage && options.autoGenerateWhatsAppPitch) {
-    whatsappMessage = buildPersonalizedWhatsAppPitch({
-      name,
-      ownerName,
-      businessType,
-      city,
-      website: website || websiteLabel,
-      socials: {
-        rating,
-        reviews,
-        instagramFollowers,
-        summary,
-      },
-    });
+  let whatsappMessageGujarati = '';
+  let leadFacts = getVal('leadFacts');
+  let whatToBuild = getVal('whatToBuild');
+  let callScriptEnglish = getVal('callScriptEnglish');
+  let callScriptGujarati = getVal('callScriptGujarati');
+  let callScript = getVal('callScript') || callScriptEnglish || callScriptGujarati;
+
+  if (options.autoGenerateWhatsAppPitch) {
+    if (!whatsappMessage) {
+      whatsappMessage = buildPersonalizedWhatsAppPitch(baseLeadForKit, 'english');
+    }
+    whatsappMessageGujarati = buildPersonalizedWhatsAppPitch(baseLeadForKit, 'gujarati');
+
+    if (!leadFacts || !whatToBuild || !callScriptEnglish || !callScriptGujarati) {
+      const kit = buildDefaultCallingKit(baseLeadForKit);
+      if (!leadFacts) leadFacts = kit.leadFacts;
+      if (!whatToBuild) whatToBuild = kit.whatToBuild;
+      if (!callScriptEnglish) callScriptEnglish = kit.callScriptEnglish;
+      if (!callScriptGujarati) callScriptGujarati = kit.callScriptGujarati;
+      if (!callScript) callScript = kit.callScriptGujarati || kit.callScriptEnglish || kit.callScript;
+    }
   }
 
   const doc = {
@@ -578,11 +736,12 @@ export function transformMappedLeadRow(row, mapping, options = {}) {
       linkedin: getVal('linkedin'),
       summary,
       whatsappMessage,
-      leadFacts: getVal('leadFacts'),
-      whatToBuild: getVal('whatToBuild'),
-      callScript: getVal('callScript') || getVal('callScriptEnglish') || getVal('callScriptGujarati'),
-      callScriptEnglish: getVal('callScriptEnglish'),
-      callScriptGujarati: getVal('callScriptGujarati'),
+      whatsappMessageGujarati,
+      leadFacts,
+      whatToBuild,
+      callScript,
+      callScriptEnglish,
+      callScriptGujarati,
       emails: getVal('emails'),
     },
     _previewMeta: {

@@ -15,7 +15,7 @@ export const DEFAULT_PORTFOLIO_LIBRARY = {
     {
       key: 'automotive',
       label: 'Car Dealers, Self-Drive & Auto CRM',
-      keywords: ['car', 'auto', 'motor', 'showroom', 'vehicle', 'self-drive', 'rental', 'driving', 'garage', 'insurance'],
+      keywords: ['car', 'auto', 'motor', 'showroom', 'vehicle', 'self-drive', 'car rental', 'driving', 'garage', 'insurance'],
       links: [
         { title: 'Hariram Cars (Live Showroom)', url: 'https://hariramcars.com/', isOwn: true },
         { title: 'Sadguru Car Surat (Live Inventory)', url: 'https://sadgurucarsurat.com/inventory', isOwn: true },
@@ -35,8 +35,8 @@ export const DEFAULT_PORTFOLIO_LIBRARY = {
     },
     {
       key: 'fashion',
-      label: 'Bridal, Saree, Ethnic & Apparel',
-      keywords: ['bridal', 'saree', 'ethnic', 'boutique', 'fashion', 'textile', 'garment', 'lehenga', 'closet', 'wear', 'apparel', 'kids'],
+      label: 'Bridal, Saree, Jewellery, Mehendi & Apparel',
+      keywords: ['bridal', 'saree', 'ethnic', 'boutique', 'fashion', 'textile', 'garment', 'lehenga', 'closet', 'wear', 'apparel', 'kids', 'jewellery', 'jewelry', 'gold', 'mehendi', 'mehndi', 'rental wear'],
       links: [
         { title: 'Jisha Label', url: 'https://jishalabel.com/', isOwn: false },
         { title: 'Chaaya Fashion', url: 'https://chaaya.microlevelsolution.com/', isOwn: false },
@@ -46,8 +46,8 @@ export const DEFAULT_PORTFOLIO_LIBRARY = {
     },
     {
       key: 'ecommerce',
-      label: 'E-Commerce, Cosmetics, Sports & Retail',
-      keywords: ['cosmetic', 'beauty', 'shop', 'store', 'ecommerce', 'e-commerce', 'retail', 'wholesale', 'ceramic', 'tile', 'marble', 'sport', 'wine'],
+      label: 'E-Commerce, Granite, Marble, Cosmetics & Retail',
+      keywords: ['cosmetic', 'beauty', 'shop', 'store', 'ecommerce', 'e-commerce', 'retail', 'wholesale', 'ceramic', 'tile', 'marble', 'granite', 'quartz', 'stone', 'fabustone', 'sport', 'wine'],
       links: [
         { title: 'FineWine Cosmetics', url: 'https://finewine-cosmetics.com/', isOwn: false },
         { title: 'BrightSport', url: 'https://brightsport.com', isOwn: false },
@@ -57,8 +57,8 @@ export const DEFAULT_PORTFOLIO_LIBRARY = {
     },
     {
       key: 'services',
-      label: 'Services, Weddings, Real Estate & Corporate',
-      keywords: ['wedding', 'mandap', 'banquet', 'event', 'property', 'real estate', 'estate', 'interior', 'architect', 'handyman', 'clinic', 'hospital', 'solar', 'education'],
+      label: 'Interiors, Modular Kitchen, Solar, Overseas, Events & Real Estate',
+      keywords: ['wedding', 'mandap', 'banquet', 'event', 'property', 'real estate', 'estate', 'interior', 'architect', 'modular', 'kitchen', 'furniture', 'turnkey', 'decor', 'solar', 'overseas', 'study abroad', 'visa', 'ielts', 'handyman', 'clinic', 'hospital', 'education', 'academy'],
       links: [
         { title: 'Webiox Agency', url: 'https://webiox.tech/', isOwn: true },
         { title: 'Manthan Portfolio', url: 'https://manthan.webiox.tech/', isOwn: true },
@@ -73,19 +73,25 @@ const PORTFOLIO_STORAGE_KEY = 'webiox_portfolio_library_v1';
 
 export function getCachedPortfolioLibrary() {
   const defaultSelfDrive = DEFAULT_PORTFOLIO_LIBRARY.categories.find((c) => c.key === 'self-drive');
+  const defaultByKey = new Map(DEFAULT_PORTFOLIO_LIBRARY.categories.map((c) => [c.key, c]));
   try {
     const raw = localStorage.getItem(PORTFOLIO_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-        const hasSelfDrive = parsed.categories.some((c) => c.key === 'self-drive');
-        if (!hasSelfDrive && defaultSelfDrive) {
-          return {
-            ...parsed,
-            categories: [defaultSelfDrive, ...parsed.categories],
-          };
+        let categories = parsed.categories.map((cat) => {
+          const def = defaultByKey.get(cat.key);
+          if (!def) return cat;
+          const baseKw = cat.key === 'automotive'
+            ? (cat.keywords || []).filter((kw) => String(kw).toLowerCase() !== 'rental')
+            : (cat.keywords || []);
+          const mergedKw = [...new Set([...baseKw, ...(def.keywords || [])])];
+          return { ...cat, keywords: mergedKw };
+        });
+        if (!categories.some((c) => c.key === 'self-drive') && defaultSelfDrive) {
+          categories = [defaultSelfDrive, ...categories];
         }
-        return parsed;
+        return { ...parsed, categories };
       }
     }
   } catch {
