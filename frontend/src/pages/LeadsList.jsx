@@ -11,6 +11,7 @@ import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import ReminderScheduleFields from '../components/ReminderScheduleFields';
 import LeadOriginField, { LEAD_ORIGIN_OPTIONS } from '../components/LeadOriginField';
+import VoiceDictateButton from '../components/VoiceDictateButton';
 import { prepareImageForAI, clientHeuristicLeadExtract, mergeMagicFillLeadData } from '../utils/magicFillUtils';
 import { Search, Plus, Filter, Eye, FileText, MessageSquarePlus, X, Sparkles, ImagePlus, ChevronDown, Trash2, Calendar, Star, MapPin, Globe, User, BellRing, ScrollText } from 'lucide-react';
 import { FaWhatsapp, FaPhoneAlt, FaInstagram, FaYoutube, FaFacebook, FaLinkedin } from 'react-icons/fa';
@@ -2048,12 +2049,17 @@ function AddLeadModal({ onClose, onSuccess }) {
 
               {/* AI Follow-up Auto-Fill Section (matching AI Call Logger) */}
               <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3">
-                <div className="flex justify-between items-center mb-2">
+                <div className="flex justify-between items-center gap-2 mb-2 flex-wrap">
                   <label className="text-xs uppercase tracking-wider text-indigo-700 font-bold flex items-center gap-1">
                     <Sparkles size={14} /> AI Follow-up Fill
                   </label>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <VoiceDictateButton
+                      compact
+                      currentText={followupMagicText}
+                      onChangeText={setFollowupMagicText}
+                    />
                     {(followupMagicText || followupImagePayload) && (
                       <button
                         type="button"
@@ -2457,16 +2463,23 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
         <div className="p-5 flex flex-col gap-4 overflow-y-auto">
           {/* AI Magic Fill Section */}
           <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3">
-            <div className="flex justify-between items-center mb-2">
+            <div className="flex justify-between items-center gap-2 mb-2 flex-wrap">
               <label className="text-xs uppercase tracking-wider text-indigo-700 font-bold flex items-center gap-1">
                 <Sparkles size={14} /> AI Call Logger
               </label>
 
-              <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-xs font-semibold">
-                <ImagePlus size={16} />
-                <span>Upload Note</span>
-                <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
-              </label>
+              <div className="flex items-center gap-2">
+                <VoiceDictateButton
+                  compact
+                  currentText={magicText}
+                  onChangeText={setMagicText}
+                />
+                <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-xs font-semibold">
+                  <ImagePlus size={16} />
+                  <span>Upload Note</span>
+                  <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+                </label>
+              </div>
             </div>
 
             {imagePayload?.preview && (
@@ -2538,7 +2551,24 @@ export function AddCallLogModal({ lead, onClose, onSuccess }) {
             />
 
             <div>
-              <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">Notes</label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-[11px] uppercase tracking-wider font-semibold text-slate-500">Notes</label>
+                <VoiceDictateButton
+                  compact
+                  currentText={formData.note}
+                  onChangeText={(spoken) => {
+                    const updates = { note: spoken };
+                    const parsedSched = parseScheduleFromNoteText(spoken);
+                    if (parsedSched.matched) {
+                      if (parsedSched.followupDate) updates.nextFollowup = parsedSched.followupDate;
+                      if (parsedSched.followupTime) updates.followupTime = parsedSched.followupTime;
+                      if (parsedSched.followupLabel) updates.followupLabel = parsedSched.followupLabel;
+                      if (parsedSched.followupImportant) updates.followupImportant = true;
+                    }
+                    setFormData((prev) => ({ ...prev, ...updates }));
+                  }}
+                />
+              </div>
               <textarea
                 required
                 rows={3}

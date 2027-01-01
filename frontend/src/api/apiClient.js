@@ -360,8 +360,8 @@ export const updateSettings = async (data) => {
 export const sendRemoteCallHandoff = (payload) =>
   apiClient.post('/settings/remote-call', payload);
 
-export const fetchRemoteCallHandoff = () =>
-  apiClient.get('/settings/remote-call');
+export const fetchRemoteCallHandoff = (role = '') =>
+  apiClient.get(`/settings/remote-call${role ? `?role=${encodeURIComponent(role)}` : ''}`);
 
 export const clearRemoteCallHandoff = (callId = '') =>
   apiClient.delete(`/settings/remote-call${callId ? `?callId=${encodeURIComponent(callId)}` : ''}`);

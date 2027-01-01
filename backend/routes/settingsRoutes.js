@@ -27,15 +27,28 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Fast lightweight endpoint for Laptop <-> Mobile Call Handoff
+// Fast lightweight endpoint for Laptop <-> Mobile Call Handoff & Mobile presence heartbeat
 router.get('/remote-call', async (req, res) => {
   try {
-    const doc = await Settings.findOne().select('activeCallDevice remoteCall').lean();
+    const role = String(req.query?.role || '').toLowerCase();
+    let doc;
+    if (role === 'mobile') {
+      doc = await Settings.findOneAndUpdate(
+        {},
+        { $set: { mobileLastSeen: new Date() } },
+        { upsert: true, returnDocument: 'after' }
+      ).select('activeCallDevice remoteCall mobileLastSeen').lean();
+    } else {
+      doc = await Settings.findOne().select('activeCallDevice remoteCall mobileLastSeen').lean();
+    }
     const rc = doc?.remoteCall;
-    const isFresh = Boolean(rc?.callId && rc?.createdAt && (Date.now() - new Date(rc.createdAt).getTime() < 60000));
+    const isFresh = Boolean(rc?.callId && rc?.createdAt && (Date.now() - new Date(rc.createdAt).getTime() < 180000));
+    const mobileOnline = Boolean(doc?.mobileLastSeen && (Date.now() - new Date(doc.mobileLastSeen).getTime() < 20000));
     res.json({
       activeCallDevice: doc?.activeCallDevice || 'laptop',
       remoteCall: isFresh ? rc : null,
+      mobileOnline,
+      mobileLastSeen: doc?.mobileLastSeen || null,
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -63,13 +76,14 @@ router.post('/remote-call', async (req, res) => {
       createdAt: new Date(),
     };
 
-    await Settings.findOneAndUpdate(
+    const doc = await Settings.findOneAndUpdate(
       {},
       { $set: { remoteCall } },
-      { upsert: true }
-    );
+      { upsert: true, returnDocument: 'after' }
+    ).select('mobileLastSeen').lean();
 
-    res.json({ success: true, remoteCall });
+    const mobileOnline = Boolean(doc?.mobileLastSeen && (Date.now() - new Date(doc.mobileLastSeen).getTime() < 20000));
+    res.json({ success: true, remoteCall, mobileOnline });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

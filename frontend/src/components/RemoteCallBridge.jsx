@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Laptop, Smartphone, Phone, ExternalLink, X } from 'lucide-react';
+import { Laptop, Smartphone, Phone, ExternalLink, X, AlertTriangle, Bluetooth } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import {
   sendRemoteCallHandoff,
@@ -15,13 +15,14 @@ import {
   dialPhoneNumber,
   buildTelUrl,
 } from '../utils/contactUtils';
-import { triggerImmediateReminderNotification } from '../utils/notificationAlarmService';
+import { triggerImmediateReminderNotification, playShortAlarmSound } from '../utils/notificationAlarmService';
 
 const LAST_HANDLED_CALL_KEY = 'webiox_last_handled_remote_call_v1';
 
 export function CallDeviceSwitcher() {
   const [deviceRole, setDeviceRole] = useState(() => getThisDeviceRole());
   const [callTarget, setCallTarget] = useState(() => getCallTargetDevice());
+  const [mobileOnline, setMobileOnline] = useState(false);
 
   useEffect(() => {
     const syncState = () => {
@@ -35,6 +36,24 @@ export function CallDeviceSwitcher() {
       window.removeEventListener('storage', syncState);
     };
   }, []);
+
+  useEffect(() => {
+    if (deviceRole !== 'laptop' || callTarget !== 'mobile') return;
+    let active = true;
+    const pollStatus = () => {
+      fetchRemoteCallHandoff('laptop')
+        .then((res) => {
+          if (active) setMobileOnline(Boolean(res.data?.mobileOnline));
+        })
+        .catch(() => {});
+    };
+    pollStatus();
+    const id = setInterval(pollStatus, 12000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [deviceRole, callTarget]);
 
   const handleSelectTarget = async (target) => {
     const next = saveCallTargetDevice(target);
@@ -50,10 +69,11 @@ export function CallDeviceSwitcher() {
     return (
       <div
         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold"
-        title="This mobile dials directly & receives call handoffs from your laptop"
+        title="This mobile dials directly & listens for call handoffs from your laptop"
       >
+        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
         <Smartphone size={13} className="shrink-0" />
-        <span className="hidden xs:inline">Mobile Dialer</span>
+        <span className="hidden xs:inline">Mobile Dialer Ready</span>
       </div>
     );
   }
@@ -61,7 +81,13 @@ export function CallDeviceSwitcher() {
   return (
     <div
       className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shadow-xs"
-      title="Choose which device places & talks on calls when you click Call on laptop"
+      title={
+        callTarget === 'laptop'
+          ? 'Calling through Laptop Phone Link (Bluetooth)'
+          : mobileOnline
+          ? 'Mobile CRM is open & ready to dial from Laptop'
+          : 'Mobile mode selected — keep Webiox CRM open on your phone'
+      }
     >
       <button
         type="button"
@@ -86,6 +112,12 @@ export function CallDeviceSwitcher() {
       >
         <Smartphone size={12} />
         <span>Mobile</span>
+        {callTarget === 'mobile' && (
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${mobileOnline ? 'bg-lime-300' : 'bg-amber-300'}`}
+            title={mobileOnline ? 'Mobile CRM Online' : 'Open Webiox CRM on your phone'}
+          />
+        )}
       </button>
     </div>
   );
@@ -95,30 +127,53 @@ export default function RemoteCallManager() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
   const [incomingCall, setIncomingCall] = useState(null);
+  const [offlineWarning, setOfflineWarning] = useState(null);
 
-  // Silent handoff from Laptop -> Mobile when Mobile mode is explicitly selected (no Laptop popup)
+  // Handoff from Laptop -> Mobile when Mobile mode is active
   useEffect(() => {
-    const onDispatch = (e) => {
+    const onDispatch = async (e) => {
       const detail = e?.detail || {};
       if (!detail.phone) return;
-      sendRemoteCallHandoff({
-        phone: detail.phone,
-        leadName: detail.leadName || '',
-        leadId: detail.leadId || '',
-        targetDevice: 'mobile',
-      }).catch(() => {});
+      try {
+        const res = await sendRemoteCallHandoff({
+          phone: detail.phone,
+          leadName: detail.leadName || '',
+          leadId: detail.leadId || '',
+          targetDevice: 'mobile',
+        });
+        if (!res.data?.mobileOnline) {
+          setOfflineWarning({
+            phone: detail.phone,
+            leadName: detail.leadName || 'Lead',
+            reason: 'Mobile CRM app is not open on your phone right now (or Phone Link Bluetooth is disconnected).',
+          });
+        } else {
+          setOfflineWarning(null);
+        }
+      } catch {
+        setOfflineWarning({
+          phone: detail.phone,
+          leadName: detail.leadName || 'Lead',
+          reason: 'Could not reach Mobile CRM over internet — try dialing directly via Phone Link.',
+        });
+      }
     };
 
     window.addEventListener('webiox:remote-call-dispatch', onDispatch);
     return () => window.removeEventListener('webiox:remote-call-dispatch', onDispatch);
   }, []);
 
+  useEffect(() => {
+    if (!offlineWarning) return;
+    const t = setTimeout(() => setOfflineWarning(null), 9000);
+    return () => clearTimeout(t);
+  }, [offlineWarning]);
+
   // Listen on Mobile for incoming call handoffs from Laptop
   const checkIncomingCall = useCallback(async () => {
     if (!user || getThisDeviceRole() !== 'mobile') return;
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     try {
-      const { data } = await fetchRemoteCallHandoff();
+      const { data } = await fetchRemoteCallHandoff('mobile');
       const rc = data?.remoteCall;
       if (!rc?.callId || !rc?.phone || rc.targetDevice !== 'mobile') return;
 
@@ -129,11 +184,12 @@ export default function RemoteCallManager() {
       clearRemoteCallHandoff(rc.callId).catch(() => {});
 
       setIncomingCall(rc);
+      playShortAlarmSound().catch(() => {});
       dialPhoneNumber(rc.phone, { forceLocal: true, leadName: rc.leadName, leadId: rc.leadId });
       triggerImmediateReminderNotification(
         `📲 Call from Laptop: ${rc.leadName || rc.phone}`,
         `Tap to dial ${rc.phone} on your mobile`,
-        { important: false, leadId: rc.leadId || '' }
+        { important: true, leadId: rc.leadId || '' }
       ).catch(() => {});
     } catch {
       // silent polling error
@@ -142,8 +198,10 @@ export default function RemoteCallManager() {
 
   useEffect(() => {
     if (!user || getThisDeviceRole() !== 'mobile') return;
-    const t = setTimeout(checkIncomingCall, 600);
-    const intervalId = setInterval(checkIncomingCall, 2500);
+    const t = setTimeout(checkIncomingCall, 400);
+    const intervalId = setInterval(() => {
+      checkIncomingCall();
+    }, 2200);
     window.addEventListener('focus', checkIncomingCall);
     document.addEventListener('visibilitychange', checkIncomingCall);
 
@@ -155,9 +213,45 @@ export default function RemoteCallManager() {
     };
   }, [user, checkIncomingCall]);
 
-  if (!incomingCall) return null;
-
   return (
+    <>
+      {offlineWarning && (
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-[85] bg-amber-950 text-white border border-amber-400/50 rounded-2xl shadow-2xl p-3.5 animate-in slide-in-from-bottom-4">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle size={17} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-amber-300">Mobile CRM Not Open on Phone</p>
+                <p className="text-[11px] text-amber-100/90 mt-0.5 leading-snug">{offlineWarning.reason}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOfflineWarning(null)}
+              className="p-1 text-amber-300 hover:text-white rounded-lg"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <div className="flex items-center gap-2 mt-3">
+            <button
+              type="button"
+              onClick={() => {
+                saveCallTargetDevice('laptop');
+                dialPhoneNumber(offlineWarning.phone, { forceLocal: true });
+                setOfflineWarning(null);
+              }}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors"
+            >
+              <Bluetooth size={13} /> Dial via Phone Link Now
+            </button>
+          </div>
+        </div>
+      )}
+
+      {incomingCall && (
         <div className="fixed top-4 right-3 left-3 sm:left-auto sm:right-4 sm:w-96 z-[86] bg-emerald-950 text-white border-2 border-emerald-400 rounded-2xl shadow-2xl p-4 animate-in slide-in-from-top-4">
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-start gap-2.5 min-w-0">
@@ -213,5 +307,7 @@ export default function RemoteCallManager() {
             )}
           </div>
         </div>
+      )}
+    </>
   );
 }

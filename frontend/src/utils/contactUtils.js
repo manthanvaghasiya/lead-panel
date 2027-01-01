@@ -124,15 +124,36 @@ export const buildTelUrl = (mobile) => {
   return `tel:${e164}`;
 };
 
+export const buildMsPhoneUrl = (mobile) => {
+  if (!mobile) return '';
+  const numbers = extractMobileNumbers(mobile);
+  const digits = numbers[0] || normalizeSinglePhoneDigits(mobile);
+  if (!digits || digits.length < 7) return '';
+  const e164 = digits.length === 10 ? `+91${digits}` : `+${digits}`;
+  return `ms-phone:?PhoneNumber=${encodeURIComponent(e164)}`;
+};
+
 const triggerProtocolLink = (href) => {
   if (!href || typeof document === 'undefined') return false;
   try {
+    if (href.startsWith('tel:') || href.startsWith('ms-phone:')) {
+      window.location.assign(href);
+      return true;
+    }
     const a = document.createElement('a');
     a.href = href;
-    a.style.display = 'none';
+    a.style.position = 'fixed';
+    a.style.opacity = '0';
+    a.style.pointerEvents = 'none';
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    setTimeout(() => {
+      try {
+        if (a.parentNode) a.parentNode.removeChild(a);
+      } catch {
+        // ignore
+      }
+    }, 800);
     return true;
   } catch {
     try {

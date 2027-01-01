@@ -12,6 +12,7 @@ import WhatsAppAutoLogToast from '../components/WhatsAppAutoLogToast';
 import WhatsAppSentTickButton from '../components/WhatsAppSentTickButton';
 import CallOutcomeQuickBar from '../components/CallOutcomeQuickBar';
 import ReminderScheduleFields from '../components/ReminderScheduleFields';
+import VoiceDictateButton from '../components/VoiceDictateButton';
 
 const UpdateLeadModal = lazy(() => import('../components/Modals/UpdateLeadModal'));
 
@@ -1662,16 +1663,23 @@ function LeadDetail() {
               
               {/* AI Magic Fill Section for Logs */}
               <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3">
-                <div className="flex justify-between items-center mb-2">
+                <div className="flex justify-between items-center gap-2 mb-2 flex-wrap">
                   <label className="text-[11px] uppercase tracking-wider text-indigo-700 font-bold flex items-center gap-1">
                     <Sparkles size={12}/> AI Call Logger
                   </label>
-                  
-                  <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-[11px] font-semibold">
-                    <ImagePlus size={14} /> 
-                    <span>Upload Note</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={handleLogImageChange} />
-                  </label>
+
+                  <div className="flex items-center gap-2">
+                    <VoiceDictateButton
+                      compact
+                      currentText={magicLogText}
+                      onChangeText={setMagicLogText}
+                    />
+                    <label className="cursor-pointer text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 text-[11px] font-semibold">
+                      <ImagePlus size={14} /> 
+                      <span>Upload Note</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handleLogImageChange} />
+                    </label>
+                  </div>
                 </div>
 
                 {logImagePreview && (
@@ -1739,6 +1747,23 @@ function LeadDetail() {
                   }}
                 />
                 <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Call Notes</label>
+                    <VoiceDictateButton
+                      compact
+                      currentText={note}
+                      onChangeText={(spoken) => {
+                        setNote(spoken);
+                        const parsedSched = parseScheduleFromNoteText(spoken);
+                        if (parsedSched.matched) {
+                          if (parsedSched.followupDate) setNextFollowup(parsedSched.followupDate);
+                          if (parsedSched.followupTime) setFollowupTime(parsedSched.followupTime);
+                          if (parsedSched.followupLabel) setFollowupLabel(parsedSched.followupLabel);
+                          if (parsedSched.followupImportant) setFollowupImportant(true);
+                        }
+                      }}
+                    />
+                  </div>
                   <textarea 
                     required
                     rows={3} 

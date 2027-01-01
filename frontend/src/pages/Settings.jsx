@@ -526,13 +526,13 @@ function Settings() {
                 <PhoneCall size={13} /> Laptop 1-Click Call via Microsoft Phone Link
               </span>
               <p className="text-xs text-blue-800 mt-0.5">
-                All call buttons dial <code className="bg-white/80 px-1 rounded font-mono">tel:+91...</code>. In Windows Settings → Apps → Default Apps → <strong>Choose defaults by link type → TEL</strong>, pick <strong>Phone Link</strong> once for instant 1-click calling.
+                If Phone Link opens without calling your mobile, open <strong>Phone Link app → Calls</strong> on laptop and turn Bluetooth Audio (Hands-Free) ON between your phone and laptop.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => dialPhoneNumber('8347448241')}
+                onClick={() => dialPhoneNumber('8347448241', { forceLocal: true })}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
               >
                 <PhoneCall size={13} /> Test Phone Link Call

@@ -24,6 +24,7 @@ const settingsSchema = new mongoose.Schema({
   }],
   accessPinHash: { type: String, select: false, default: '' },
   activeCallDevice: { type: String, enum: ['laptop', 'mobile'], default: 'laptop' },
+  mobileLastSeen: { type: Date, default: null },
   remoteCall: {
     callId: { type: String, trim: true, default: '' },
     phone: { type: String, trim: true, default: '' },
