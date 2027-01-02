@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Sparkles, Link2, Plus, Trash2, FileText, Share2, ExternalLink } from 'lucide-react';
+import { X, Sparkles, Link2, Plus, Trash2, FileText, Share2, ExternalLink, Wand2, RotateCcw } from 'lucide-react';
 import { FaPhoneAlt, FaWhatsapp } from 'react-icons/fa';
 import { generateCallFollowupWhatsApp, updateSettings } from '../../api/apiClient';
+import VoiceDictateButton from '../VoiceDictateButton';
 import {
   extractMobileNumbers,
   getLeadWhatsAppMessage,
@@ -57,6 +58,9 @@ export default function SelectContactModal({
   const [engText, setEngText] = useState('');
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiReady, setAiReady] = useState(false);
+  const [aiStatusLabel, setAiStatusLabel] = useState('AI Generated from Logs');
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [aiError, setAiError] = useState('');
   const [waMode, setWaMode] = useState(() => getWhatsAppOpenMode());
 
   // Custom Niche Reference Link state (auto-shown when lead niche has no saved demo yet)
@@ -82,12 +86,13 @@ export default function SelectContactModal({
     setIncludeCarPdf(isCarDealerLead(lead) && !isSelfDriveCarRentalLead(lead));
     setPdfActionStatus('');
     setAiReady(false);
+    setAiStatusLabel('AI Generated from Logs');
+    setAiInstruction('');
+    setAiError('');
     userEditedRef.current = false;
   }, [lead, latestCallNote, portfolioMatch.hasExactNicheMatch]);
 
-  // Build instant base draft from logs (or 1st pitch) + any custom links + Car Dealer PDF link
-  useEffect(() => {
-    if (!lead || userEditedRef.current) return;
+  const applyInstantBaseDraft = () => {
     let nextGu = hasCallLogs
       ? buildCallBasedWhatsAppMessage(lead, latestCallNote, 'gujarati', [], customLinks)
       : getLeadWhatsAppMessage(lead, 'gujarati', customLinks);
@@ -106,20 +111,41 @@ export default function SelectContactModal({
     setGujText(nextGu);
     setEngText(nextEn);
     setAiReady(false);
+    setAiError('');
+  };
+
+  // Build instant base draft from logs (or 1st pitch) + any custom links + Car Dealer PDF link
+  useEffect(() => {
+    if (!lead || userEditedRef.current) return;
+    applyInstantBaseDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead, hasCallLogs, latestCallNote, customLinks, includeCarPdf]);
 
-  const runAiGeneration = async (linksOverride = customLinks) => {
+  const runAiGeneration = async ({
+    linksOverride = customLinks,
+    instructionOverride = '',
+    improveMode = false,
+    forceApply = false,
+  } = {}) => {
     const leadId = String(lead?._id || lead?.id || '');
-    if (!leadId) return;
+    if (!leadId || generatingAi) return;
+    const trimmedInstr = String(instructionOverride || '').trim();
     setGeneratingAi(true);
+    setAiError('');
     try {
       const { data } = await generateCallFollowupWhatsApp(
         leadId,
         latestCallNote,
         [],
-        linksOverride
+        linksOverride,
+        {
+          improveMode: Boolean(improveMode || trimmedInstr),
+          userInstruction: trimmedInstr,
+          currentMessageGujarati: gujText,
+          currentMessageEnglish: engText,
+        }
       );
-      if (!userEditedRef.current) {
+      if (forceApply || !userEditedRef.current) {
         if (data?.messageGujarati) {
           setGujText(
             includeCarPdf
@@ -134,10 +160,27 @@ export default function SelectContactModal({
               : removeProposalPdfFromMessage(data.messageEnglish)
           );
         }
-        setAiReady(Boolean(data?.messageGujarati || data?.messageEnglish));
+        const ok = Boolean(data?.messageGujarati || data?.messageEnglish);
+        setAiReady(ok);
+        if (ok) {
+          setAiStatusLabel(
+            trimmedInstr
+              ? '✨ Added to Message'
+              : improveMode
+              ? '✨ Improved by AI'
+              : 'AI Generated from Logs'
+          );
+          if (trimmedInstr) {
+            setAiInstruction('');
+          }
+        }
       }
     } catch (err) {
-      console.warn('Auto AI WhatsApp generation skipped:', err?.message || err);
+      const msg = err?.response?.data?.message || err?.message || 'AI request failed.';
+      console.warn('Auto AI WhatsApp generation skipped:', msg);
+      if (forceApply) {
+        setAiError(msg);
+      }
     } finally {
       setGeneratingAi(false);
     }
@@ -154,7 +197,7 @@ export default function SelectContactModal({
     autoAiAttemptedRef.current = runKey;
 
     const timer = setTimeout(() => {
-      runAiGeneration(customLinks);
+      runAiGeneration({ linksOverride: customLinks });
     }, 120);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -387,17 +430,91 @@ export default function SelectContactModal({
             </div>
           )}
 
+          {/* Voice + Text AI Instruction Bar: Speak what to add OR click 1-tap AI Improve */}
+          <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                <Wand2 size={14} className="text-indigo-600 shrink-0" />
+                <span>Speak or tell AI what to add in this message</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={generatingAi}
+                  onClick={() => runAiGeneration({ improveMode: true, forceApply: true })}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors"
+                  title="Automatically polish & improve both Gujarati and English messages from your call logs"
+                >
+                  <Sparkles size={12} />
+                  <span>{generatingAi && !aiInstruction.trim() ? 'Improving...' : 'Improve Message'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={generatingAi}
+                  onClick={() => {
+                    userEditedRef.current = false;
+                    applyInstantBaseDraft();
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold transition-colors"
+                  title="Reset back to base draft"
+                >
+                  <RotateCcw size={11} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input
+                type="text"
+                value={aiInstruction}
+                onChange={(e) => setAiInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && aiInstruction.trim()) {
+                    e.preventDefault();
+                    runAiGeneration({ instructionOverride: aiInstruction, improveMode: true, forceApply: true });
+                  }
+                }}
+                placeholder="e.g. 'આમાં 7 દિવસમાં ડિલિવરી અને કાલે 11 વાગ્યે ડેમો એડ કરો' or speak with mic..."
+                className="flex-1 min-w-[200px] text-xs bg-white border border-indigo-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-indigo-500 text-slate-800 placeholder:text-slate-400"
+              />
+              <div className="flex items-center gap-1.5 shrink-0">
+                <VoiceDictateButton
+                  compact
+                  currentText={aiInstruction}
+                  onChangeText={setAiInstruction}
+                  onStopWithText={(spokenText) => {
+                    setAiInstruction(spokenText);
+                    runAiGeneration({ instructionOverride: spokenText, improveMode: true, forceApply: true });
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={!aiInstruction.trim() || generatingAi}
+                  onClick={() => runAiGeneration({ instructionOverride: aiInstruction, improveMode: true, forceApply: true })}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-[11px] font-bold transition-colors"
+                >
+                  <Sparkles size={11} />
+                  <span>{generatingAi && aiInstruction.trim() ? 'Adding...' : 'Add to Msg'}</span>
+                </button>
+              </div>
+            </div>
+
+            {aiError && (
+              <p className="text-[11px] font-semibold text-rose-600">{aiError}</p>
+            )}
+          </div>
+
           {/* Clean Message Box + Simple Gujarati / English Switcher */}
           <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/60">
             <div className="flex items-center justify-between px-3 py-2 bg-slate-100 border-b border-slate-200 gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 {generatingAi ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 animate-pulse">
-                    <Sparkles size={12} /> AI writing from call logs...
+                    <Sparkles size={12} /> AI updating Gujarati & English...
                   </span>
                 ) : aiReady ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-200">
-                    <Sparkles size={11} /> AI Generated from Logs
+                    <Sparkles size={11} /> {aiStatusLabel}
                   </span>
                 ) : (
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">

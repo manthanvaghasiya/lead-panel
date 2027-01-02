@@ -874,7 +874,7 @@ Rules:
       generatedAt: new Date(),
     };
 
-    Lead.updateOne({ _id: lead._id }, { $set: { lastAiInsight: insight } }).catch(() => {});
+    Lead.updateOne({ _id: lead._id }, { $set: { lastAiInsight: insight } }).catch(() => { });
 
     res.json(sanitizeOutput({ ...insight, cached: false }));
   } catch (err) {
@@ -952,41 +952,47 @@ Return ONE JSON object:
   }
 });
 
-// AI Call-Based 2nd+ Follow-Up WhatsApp Generator (English + Gujarati based on call discussion)
+// AI Call-Based 2nd+ Follow-Up WhatsApp Generator (English + Gujarati based on call discussion + AI Improve / Voice Instruction)
 router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({ message: 'Invalid lead ID format.' });
     }
+
+    const departmentFilter = getDepartmentFilter(req);
+    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter }).lean();
+    if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
+
     const callDiscussion = typeof req.body?.callDiscussion === 'string' ? req.body.callDiscussion.trim() : '';
+    const userInstruction = typeof req.body?.userInstruction === 'string' ? req.body.userInstruction.trim().slice(0, 800) : '';
+    const currentMessageEnglish = typeof req.body?.currentMessageEnglish === 'string' ? req.body.currentMessageEnglish.trim().slice(0, 2000) : '';
+    const currentMessageGujarati = typeof req.body?.currentMessageGujarati === 'string' ? req.body.currentMessageGujarati.trim().slice(0, 2000) : '';
+    const improveMode = Boolean(req.body?.improveMode || userInstruction);
+
     const selectedTopics = Array.isArray(req.body?.selectedTopics)
       ? req.body.selectedTopics.map(t => String(t || '').trim()).filter(Boolean).slice(0, 8)
       : [];
     const customLinks = Array.isArray(req.body?.customLinks)
       ? req.body.customLinks
-          .map((item) => {
-            if (typeof item === 'string') {
-              const url = item.trim();
-              if (!url) return null;
-              const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-              const host = safeUrl.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
-              return { title: `${lead?.businessType || 'Niche'} Reference (${host})`, url: safeUrl, isOwn: false };
-            }
-            if (item && typeof item === 'object' && item.url) {
-              const url = String(item.url).trim();
-              if (!url) return null;
-              const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-              return { title: String(item.title || 'Reference Example').trim().slice(0, 100), url: safeUrl, isOwn: Boolean(item.isOwn) };
-            }
-            return null;
-          })
-          .filter(Boolean)
-          .slice(0, 5)
+        .map((item) => {
+          if (typeof item === 'string') {
+            const url = item.trim();
+            if (!url) return null;
+            const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+            const host = safeUrl.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+            return { title: `${lead?.businessType || 'Niche'} Reference (${host})`, url: safeUrl, isOwn: false };
+          }
+          if (item && typeof item === 'object' && item.url) {
+            const url = String(item.url).trim();
+            if (!url) return null;
+            const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+            return { title: String(item.title || 'Reference Example').trim().slice(0, 100), url: safeUrl, isOwn: Boolean(item.isOwn) };
+          }
+          return null;
+        })
+        .filter(Boolean)
+        .slice(0, 5)
       : [];
-
-    const departmentFilter = getDepartmentFilter(req);
-    const lead = await Lead.findOne({ _id: req.params.id, ...departmentFilter }).lean();
-    if (!lead) return res.status(404).json({ message: 'Lead not found or access denied.' });
 
     const settingsDoc = await getCachedSettingsDoc();
     const portfolioMatch = getMatchingPortfolioLinks(
@@ -1025,24 +1031,31 @@ router.post('/:id/ai-whatsapp-from-call', async (req, res) => {
         generationConfig: { responseMimeType: 'application/json' },
       });
       const prompt = `You are Manthan, Founder of Webiox Digital Solution in Surat (${portfolioMatch.agencyUrl}, Portfolio: ${portfolioMatch.portfolioUrl}).
-${hasLogs
-  ? 'You ALREADY sent an intro earlier and spoke / followed up with this client. Write TWO world-class, high-converting WhatsApp messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — generated directly from the logged call history below.'
-  : 'Write TWO high-converting FIRST-TIME WhatsApp outreach messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — tailored to this business and any reference link provided.'}
+${userInstruction
+          ? 'TASK: The user has an existing WhatsApp draft and spoke/typed a specific instruction of what to add, change, or polish. Update BOTH the Gujarati and English drafts so the requested addition/change blends in naturally and persuasively while keeping all important existing links and clean structure intact.'
+          : improveMode
+            ? 'TASK: Rewrite and UPGRADE the current WhatsApp follow-up drafts into high-converting, personalized, human-sounding B2B messages in pure natural Gujarati (ગુજરાતી લિપિ) and crisp executive English grounded in the actual call logs below.'
+            : hasLogs
+              ? 'You ALREADY sent an intro earlier and spoke / followed up with this client. Write TWO world-class, high-converting WhatsApp messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — generated directly from every detail in the logged call history below (never generic template filler).'
+              : 'Write TWO high-converting FIRST-TIME WhatsApp outreach messages — ONE in pure, warm, respectful Gujarati (ગુજરાતી લિપિ) and ONE in crisp, executive English — tailored to this business and any reference link provided.'}
 
 Lead Profile:
 - Business Name: ${lead.name}
 - Owner / Contact: ${lead.ownerName || 'Owner / Team'}
 - Category: ${lead.businessType || 'Business'}
-- City: ${lead.city || 'India'}
+- City / Area: ${lead.city || 'India'}${lead.address ? ` (${lead.address})` : ''}
+- Google Proof: ${lead.socials?.rating ? `${lead.socials.rating}★` : 'Strong'}${lead.socials?.reviews ? ` (${lead.socials.reviews} reviews)` : ''} | Website: ${lead.website || 'No standalone website'}
 - Preferred Language Noted: ${lead.preferredLanguage || 'Auto'}
+- Pitch Angle / Summary: ${lead.socials?.summary || 'N/A'}
 - Planned Solution Context: ${lead.socials?.whatToBuild || 'Custom mobile-first website & WhatsApp CRM'}
 - Next Follow-up Scheduled: ${lead.followupDate ? new Date(lead.followupDate).toLocaleDateString() : 'Not set'}${lead.followupTime ? ` ${lead.followupTime}` : ''}${lead.followupLabel ? ` (${lead.followupLabel})` : ''}
 
-Call History:
+Call History (Chronological):
 ${recentLogs || 'No prior logs (First-time outreach)'}
 
 Latest Call Context:
 Discussion Note: """${effectiveDiscussion.slice(0, 1200)}"""
+${userInstruction ? `\nUSER VOICE / TEXT INSTRUCTION (MUST APPLY PERFECTLY IN BOTH GUJARATI & ENGLISH):\n"""${userInstruction}"""\n` : ''}${improveMode && (currentMessageGujarati || currentMessageEnglish) ? `\nCURRENT MESSAGE DRAFTS TO IMPROVE / UPDATE (preserve key links & context, elevate clarity, structure, and persuasion):\n--- Current Gujarati Draft ---\n${currentMessageGujarati || '(none)'}\n--- Current English Draft ---\n${currentMessageEnglish || '(none)'}\n` : ''}
 ${selectedTopics.length ? `Topics to Highlight: ${selectedTopics.join(', ')}\n` : ''}${customLinks.length ? `IMPORTANT CUSTOM REFERENCE LINKS PROVIDED BY USER (MUST BE INCLUDED CLEANLY IN BOTH MESSAGES):\n${customLinks.map(l => `- ${l.url}`).join('\n')}\n` : ''}${isSelfDriveRental ? `DEDICATED CAR RENTAL / SELF-DRIVE PITCH & LINKS (CRITICAL — FOLLOW THIS EXACT STRUCTURE IN BOTH LANGUAGES):
 - Core Problem & Solution to highlight: Phone inquiries & fake bookings without advance waste time (customers call just to check if cars are free, and without token advance bookings aren't confirmed). Tech solution: Customer checks car availability by date & time themselves, uploads Driving License & Aadhaar online, and pays token advance — so the owner only receives serious, confirmed bookings.
 - In messageGujarati MUST include these exact links & closing note:
@@ -1052,7 +1065,9 @@ ${selectedTopics.length ? `Topics to Highlight: ${selectedTopics.join(', ')}\n` 
   સેલ્ફ-ડ્રાઈવ બુકિંગ ડેમો (કસ્ટમર કેટલી સરળતાથી ગાડી બુક કરી શકે તે જુઓ):
   ${selfDriveDemoUrl}
   સાથે તમારી હાલની Meta AI લિંક પણ અહીં મોકલી આપજો, હું ચેક કરીને કહી દઉં કે Google માં કેમ નથી દેખાતી. ડેમો જોઈને જણાવજો સર!
-- In messageEnglish include the same links cleanly plus ask for their existing Meta AI link so you can check why it's not appearing on Google.\n` : ''}${isCarDealer ? `DEDICATED CAR DEALERSHIP PROPOSAL PDF LINKS (MUST INCLUDE THE MATCHING LANGUAGE PDF URL CLEANLY):\n- In messageGujarati include: 📄 શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી): ${carPdfGujUrl}\n- In messageEnglish include: 📄 Complete Dealership Proposal PDF (7 Pages): ${carPdfEngUrl}\n` : ''}
+- In messageEnglish include the same links cleanly plus ask for their existing Meta AI link so you can check why it's not appearing on Google.\n` : ''}${isCarDealer ? `DEDICATED CAR DEALERSHIP PROPOSAL PDF LINKS (MUST INCLUDE THE MATCHING LANGUAGE PDF URL CLEANLY):
+- In messageGujarati include: 📄 શોરૂમ પ્રપોઝલ PDF (7 પેજ - ગુજરાતી): ${carPdfGujUrl}
+- In messageEnglish include: 📄 Complete Dealership Proposal PDF (7 Pages): ${carPdfEngUrl}\n` : ''}
 Matching Webiox Portfolio & Live Links (${portfolioMatch.categoryLabel}):
 ${linksText || `- ${portfolioMatch.agencyUrl}`}
 
@@ -1173,8 +1188,8 @@ router.post('/:id/ai-calling-kit', async (req, res) => {
       });
       const prompt = `You are Manthan at Webiox Digital Solution (${portfolioMatch.agencyUrl}).
 ${isFollowupCall
-  ? `Generate a BRAND-NEW, context-aware FOLLOW-UP CALL #${callCount + 1} script specifically written from the logged follow-up notes below. DO NOT repeat a first-time cold-call introduction — continue naturally from what we already discussed!`
-  : `Generate a deeply personalized, one-of-a-kind FIRST COLD-CALLING kit specifically written for THIS exact business so Manthan sounds natural and uniquely prepared on the call.`}
+          ? `Generate a BRAND-NEW, context-aware FOLLOW-UP CALL #${callCount + 1} script specifically written from the logged follow-up notes below. DO NOT repeat a first-time cold-call introduction — continue naturally from what we already discussed!`
+          : `Generate a deeply personalized, one-of-a-kind FIRST COLD-CALLING kit specifically written for THIS exact business so Manthan sounds natural and uniquely prepared on the call.`}
 
 Lead Details:
 - Business Name: ${lead.name}
@@ -1692,8 +1707,8 @@ ${trimmedText.slice(0, 8000)}
       const nextFollowup = /\btoday\b|\baaj\b|\baaje\b/i.test(trimmedText)
         ? todayIso
         : /\btomorrow\b|\bkal\b|\bkaale\b/i.test(trimmedText)
-        ? tomIso
-        : (followupTime ? todayIso : '');
+          ? tomIso
+          : (followupTime ? todayIso : '');
       const hasImportant = Boolean(followupTime) || /\b(meeting|meet|demo|urgent|emergency|important|visit|zoom|today)\b/i.test(trimmedText);
       return res.json(sanitizeOutput({
         note: trimmedText.slice(0, 1000),

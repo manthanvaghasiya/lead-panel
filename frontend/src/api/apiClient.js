@@ -107,11 +107,11 @@ function patchLeadInCache(updatedLead) {
   const existing = leadByIdCache.get(key);
   const merged = existing?._fullLoaded
     ? {
-        ...existing,
-        ...updatedLead,
-        socials: { ...(existing.socials || {}), ...(updatedLead.socials || {}) },
-        _fullLoaded: Boolean(updatedLead._fullLoaded ?? existing._fullLoaded),
-      }
+      ...existing,
+      ...updatedLead,
+      socials: { ...(existing.socials || {}), ...(updatedLead.socials || {}) },
+      _fullLoaded: Boolean(updatedLead._fullLoaded ?? existing._fullLoaded),
+    }
     : updatedLead;
   leadByIdCache.set(key, merged);
   leadByIdFetchedAt.set(key, Date.now());
@@ -260,7 +260,7 @@ export const getLead = (id, { force = false } = {}) => {
 
 export const prefetchLeadById = (id) => {
   if (!id) return;
-  getLead(id).catch(() => {});
+  getLead(id).catch(() => { });
 };
 
 export const createLead = async (data) => {
@@ -311,8 +311,19 @@ export const getLeadAiInsight = (id, refresh = false) =>
 export const generateLeadAiReply = (id, clientReply) =>
   apiClient.post(`/leads/${id}/ai-reply`, { clientReply });
 
-export const generateCallFollowupWhatsApp = (id, callDiscussion = '', selectedTopics = [], customLinks = []) =>
-  apiClient.post(`/leads/${id}/ai-whatsapp-from-call`, { callDiscussion, selectedTopics, customLinks });
+export const generateCallFollowupWhatsApp = (
+  id,
+  callDiscussion = '',
+  selectedTopics = [],
+  customLinks = [],
+  extraOptions = {}
+) =>
+  apiClient.post(`/leads/${id}/ai-whatsapp-from-call`, {
+    callDiscussion,
+    selectedTopics,
+    customLinks,
+    ...(extraOptions && typeof extraOptions === 'object' ? extraOptions : {}),
+  });
 
 export const generateLeadCallingKit = async (id) => {
   const res = await apiClient.post(`/leads/${id}/ai-calling-kit`);
